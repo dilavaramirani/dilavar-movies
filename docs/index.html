@@ -334,12 +334,10 @@ function goDirectSameTab(){
   location.href = currentViewerUrl;
 }
 function openHere(url){
-  /* v10 hybrid: keep the site INSIDE the app (bottom bar stays usable) when the
-     site allows embedding. Known/refusing sites go straight to their own page
-     in this tab (browser Back returns here). */
-  const host = hostOf(url).toLowerCase();
-  if(isKnownNoEmbed(host) || rememberedNoEmbed().includes(host)){ location.href = url; return; }
-  openViewer(url);
+  /* v11: same-tab direct for EVERY site. All of the user's streaming sites
+     refuse embedding (X-Frame-Options), so direct is fastest and reliable.
+     Browser Back returns here instantly (app state lives in localStorage). */
+  location.href = url;
 }
 function openViewer(url){
   currentViewerUrl = url;
