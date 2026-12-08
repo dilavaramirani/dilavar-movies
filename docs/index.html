@@ -108,6 +108,22 @@ button{font-family:inherit}
 .tile .open-new:focus-visible{outline:2px solid #fff}
 #openingToast{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#26313F;border:1px solid var(--accent);color:var(--text);border-radius:18px;padding:18px 24px;font-size:16px;text-align:center;display:none;z-index:100;box-shadow:0 12px 32px #000d;max-width:86vw}
 #openingToast small{color:var(--muted);display:block;margin-top:4px;font-size:13px}
+/* ── In-app viewer (site opens INSIDE the app, controls stay visible) ── */
+#viewer{position:fixed;left:0;right:0;top:0;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--bg);z-index:60;display:none;flex-direction:column}
+.viewer-bar{display:flex;align-items:center;gap:8px;background:var(--surface);border-bottom:1px solid var(--chip);padding:8px 10px;flex:0 0 auto}
+.viewer-bar button{background:var(--chip);color:var(--text);border:0;border-radius:50px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer;flex:0 0 auto}
+.viewer-bar button:focus-visible{outline:3px solid var(--accent)}
+.viewer-title{flex:1;min-width:0;text-align:center}
+.viewer-title #viewerTitle{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewer-title #viewerHost{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewerFrame{flex:1;width:100%;border:0;background:#0E1116}
+#viewerBlocked{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0E1116E6;z-index:2;padding:20px}
+.blocked-inner{text-align:center;max-width:420px}
+.blocked-inner p{color:var(--muted);line-height:1.6;font-size:15px}
+.blocked-inner button{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:13px 22px;font-size:15px;font-weight:700;cursor:pointer;margin:6px}
+.blocked-inner button.secondary{background:var(--chip)}
+.bottom-nav{z-index:70 !important}
+#toast .toast-x{background:transparent;color:var(--muted);font-size:17px;padding:6px 10px;margin-left:6px}
 @media (min-width:1100px){ .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} .tile .letter{font-size:58px} }
 </style>
 </head>
@@ -208,6 +224,29 @@ button{font-family:inherit}
 <div id="toast"></div>
 <div id="openingToast"></div>
 
+<!-- ══════════ IN-APP VIEWER: site plays INSIDE the app, bottom bar stays usable ══════════ -->
+<div id="viewer">
+  <div class="viewer-bar">
+    <button id="viewerBack" type="button">← App</button>
+    <div class="viewer-title">
+      <div id="viewerTitle">Site</div>
+      <div id="viewerHost"></div>
+    </div>
+    <button id="viewerReload" type="button" title="Reload page">⟳</button>
+    <button id="viewerOpen" type="button" title="Open directly in browser tab">↗</button>
+  </div>
+  <div id="viewerBlocked">
+    <div class="blocked-inner">
+      <p style="font-size:34px;margin:0">🚫</p>
+      <p><b style="color:#F2F4F8">This site blocks embedding</b><br>
+      Some sites refuse to play inside another app. Tap below to open it directly in your browser instead.</p>
+      <button id="blockedOpen" type="button">Open directly ↗</button><br>
+      <button id="blockedClose" class="secondary" type="button">← Back to app</button>
+    </div>
+  </div>
+  <iframe id="viewerFrame" title="Site viewer" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+</div>
+
 <script>
 "use strict";
 /* ───────── Config ───────── */
@@ -250,15 +289,69 @@ function letterOf(name){ return (String(name||"").trim().charAt(0)||"▶").toUpp
 function grad(i){ const c = PALETTE[i % PALETTE.length]; return `linear-gradient(135deg,${c[0]},${c[1]})`; }
 function setStatus(t){ $("status").textContent = t||""; }
 
-/* Open a site HERE (same tab, fullscreen) — browser Back returns to this app.
+/* Open a site INSIDE the app (in-app viewer with our controls still visible).
+   Search-engine result pages refuse embedding, so those go same-tab directly.
    The tiny ↗ button on each tile is the only thing that opens a new tab. */
+let viewerOpen = false, viewerPushed = false, currentViewerUrl = "";
 function openHere(url){
   const host = hostOf(url);
-  const t = $("openingToast");
-  t.innerHTML = `Opening ${escapeHtml(host)} here…<small>Use ← Back to return to Dilavar Movies</small>`;
-  t.style.display = "block";
-  setTimeout(() => { location.href = url; }, 450);
+  if(/google\.|bing\.com|duckduckgo\.com|search\.yahoo/.test(host)){ location.href = url; return; }
+  openViewer(url);
 }
+function openViewer(url){
+  currentViewerUrl = url;
+  viewerOpen = true;
+  $("viewerTitle").textContent = hostOf(url);
+  $("viewerHost").textContent = "inside Dilavar Movies";
+  $("viewerBlocked").style.display = "none";
+  const frame = $("viewerFrame");
+  frame.onload = () => setTimeout(checkViewerBlocked, 900);
+  $("viewer").style.display = "flex";
+  frame.removeAttribute("src");
+  requestAnimationFrame(() => { frame.src = url; });
+  if(!viewerPushed){ history.pushState({dmViewer:1}, ""); viewerPushed = true; }
+}
+function checkViewerBlocked(){
+  if(!viewerOpen) return;
+  let blocked = false;
+  try{
+    const href = $("viewerFrame").contentWindow.location.href;
+    if(!href || href === "about:blank") blocked = true;
+  }catch(e){ blocked = false; /* cross-origin but loaded = allowed */ }
+  if(blocked) $("viewerBlocked").style.display = "flex";
+}
+function closeViewer(fromPop){
+  if(!viewerOpen) return;
+  viewerOpen = false;
+  $("viewer").style.display = "none";
+  const frame = $("viewerFrame");
+  frame.onload = null;
+  frame.removeAttribute("src");
+  if(!fromPop && viewerPushed){ viewerPushed = false; history.back(); }
+  else viewerPushed = false;
+}
+window.addEventListener("popstate", () => { if(viewerOpen) closeViewer(true); });
+/* Stale cached pages: never let the old "Opening…" popup survive a Back restore */
+window.addEventListener("pageshow", () => {
+  const t = $("openingToast"); if(t) t.style.display = "none";
+  if(viewerOpen){ /* bfcache restored viewer state inconsistently -> reset cleanly */
+    try{ $("viewerFrame").removeAttribute("src"); }catch(e){}
+    viewerOpen = false; viewerPushed = false;
+    $("viewer").style.display = "none";
+  }
+});
+$("viewerBack").onclick = () => closeViewer(false);
+$("blockedClose").onclick = () => closeViewer(false);
+$("viewerOpen").onclick = () => { if(currentViewerUrl) window.open(currentViewerUrl, "_blank", "noopener"); };
+$("blockedOpen").onclick = () => { if(currentViewerUrl) window.open(currentViewerUrl, "_blank", "noopener"); };
+$("viewerReload").onclick = () => {
+  if(!currentViewerUrl) return;
+  const frame = $("viewerFrame");
+  frame.onload = () => setTimeout(checkViewerBlocked, 900);
+  $("viewerBlocked").style.display = "none";
+  frame.removeAttribute("src");
+  requestAnimationFrame(() => { frame.src = currentViewerUrl; });
+};
 
 /* ───────── Rendering: tiles ───────── */
 function renderTiles(){
@@ -471,6 +564,7 @@ async function pushByPin(pin, arr){
 /* ───────── Manage view ───────── */
 function showView(v){
   const home = v==="home";
+  if(viewerOpen) closeViewer(false); /* bottom-bar navigation always leaves the viewer first */
   /* NOTE: must set explicit "block" — "" would fall back to the CSS display:none on #manageView */
   $("homeView").style.display = home ? "block" : "none";
   $("manageView").style.display = home ? "none" : "block";
@@ -626,9 +720,10 @@ if("serviceWorker" in navigator){
       nw.addEventListener("statechange", () => {
         if(nw.state==="installed" && navigator.serviceWorker.controller){
           const t = $("toast");
-          t.innerHTML = "✨ New version downloaded. <button id='toastReload'>Reload</button>";
+          t.innerHTML = "✨ New version downloaded. <button id='toastReload'>Reload</button><button class='toast-x' id='toastCloseX' title='Close'>✕</button>";
           t.style.display = "block";
           $("toastReload").onclick = () => location.reload();
+          $("toastCloseX").onclick = () => { t.style.display = "none"; };
         }
       });
     });
@@ -637,12 +732,18 @@ if("serviceWorker" in navigator){
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); deferredInstall = e;
+  /* Respect a previous dismissal — never nag again on this device */
+  try{ if(localStorage.getItem("dm_install_closed") === "1") return; }catch(err){}
   const t = $("toast");
-  t.innerHTML = "📱 Install Dilavar Movies on this device? <button id='toastInstall'>Install</button>";
+  t.innerHTML = "📱 Install Dilavar Movies on this device? <button id='toastInstall'>Install</button><button class='toast-x' id='toastCloseX' title='Close — don't show again'>✕</button>";
   t.style.display = "block";
   $("toastInstall").onclick = async () => {
     t.style.display="none";
     if(deferredInstall){ deferredInstall.prompt(); deferredInstall=null; }
+  };
+  $("toastCloseX").onclick = () => {
+    t.style.display = "none";
+    try{ localStorage.setItem("dm_install_closed", "1"); }catch(err){}
   };
 });
 
