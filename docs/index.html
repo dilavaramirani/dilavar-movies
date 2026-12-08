@@ -319,16 +319,10 @@ function scheduleViewerChecks(){
   viewerTimers.push(setTimeout(() => checkViewerBlocked(), 3000));
 }
 function openHere(url){
-  const host = hostOf(url);
-  if(/google\.|bing\.com|duckduckgo\.com|search\.yahoo/.test(host)){ location.href = url; return; }
-  /* Sites that always refuse embedding: go straight there (same tab) instead of
-     showing a blocked frame. Back button returns to this app. */
-  const NO_EMBED = ["youtube.com","youtu.be","facebook.com","instagram.com","twitter.com","x.com",
-    "netflix.com","primevideo.com","twitch.tv","hotstar.com","disneyplus.com","reddit.com"];
-  for(const d of NO_EMBED){
-    if(host === d || host.endsWith("."+d)){ location.href = url; return; }
-  }
-  openViewer(url);
+  /* v9: same-tab direct for EVERY site. Most streaming sites refuse embedding
+     (X-Frame-Options), so the site's own full page is the reliable web option.
+     Browser Back returns here instantly (app state lives in localStorage). */
+  location.href = url;
 }
 function openViewer(url){
   currentViewerUrl = url;
