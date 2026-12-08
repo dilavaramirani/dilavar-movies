@@ -104,6 +104,14 @@ button{font-family:inherit}
 #status{margin:0 18px 6px;color:var(--accent);font-size:13px;min-height:18px}
 #manageStatus{margin:12px 18px 0;color:var(--accent);font-size:14px;min-height:20px}
 #saveState{margin-top:10px;font-size:13px;color:var(--muted)}
+.btn{white-space:nowrap}
+#manageView{padding-bottom:130px}
+#saveBarManage{position:fixed;left:0;right:0;bottom:calc(74px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--chip);padding:10px 12px 8px;z-index:60;display:none}
+#saveBarManage .row2{display:flex;gap:8px}
+#discardDialog{position:fixed;inset:0;background:#000C;display:none;align-items:center;justify-content:center;z-index:120;padding:20px}
+#discardDialog .dlg{background:var(--surface2);border:1px solid var(--chip);border-radius:18px;padding:20px;max-width:420px;width:100%}
+#discardDialog h3{margin:0 0 8px}
+#discardDialog p{color:var(--muted);font-size:14px;line-height:1.5}
 .search-go{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;flex:0 0 auto}
 .search-go:focus-visible{outline:3px solid #fff}
 .tile .open-new{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:15px;cursor:pointer;z-index:2}
@@ -151,9 +159,8 @@ button{font-family:inherit}
       <span class="mag">🔍</span>
       <input id="etSearch" type="search" placeholder="Movie / show name to deep-search…" autocomplete="off">
       <button class="clear-btn" id="btnClear" title="Clear">✕</button>
-      <button class="search-go" id="btnDeepSearch" type="button">Search</button>
     </div>
-    <div class="hint" id="searchHint">Type a movie name and tap Search — finds it inside every site at once</div>
+    <div class="hint" id="searchHint">Deep Search: type a movie name, press Search — opens that title on every site</div>
   </div>
 
   <div id="status"></div>
@@ -207,19 +214,51 @@ button{font-family:inherit}
     <div class="btn-row"><button class="btn primary" id="btnAddSite">Add site</button></div>
   </div>
 
+  <div class="card">
+    <h2>⇩ Import sites from JSON URL</h2>
+    <p>Paste a link to a JSON list ([{"name":"…","url":"…"}]) to bulk-add into your list below (unsaved until you tap Save).</p>
+    <input id="etJsonUrlM" placeholder="https://…/sites.json" inputmode="url">
+    <div class="btn-row"><button class="btn" id="btnImportM" type="button">⇩ Import JSON</button></div>
+  </div>
+
   <div class="section-title" style="margin-left:18px">Your sites <span id="listCount" style="color:var(--muted);font-size:13px;font-weight:400"></span></div>
   <div id="editorList"></div>
 
   <p class="small-note">📱 <b>Install this web app:</b> Chrome menu (⋮) → “Install app / Add to Home screen”.<br>
   🔄 <b>Updates are instant:</b> reopen the installed web app — it always shows the newest version, no reinstalling.<br>
   🎬 The APK adds in-page ad/pop-up blocking + fullscreen video + TV mouse cursor.</p>
+
+  <!-- Save / Cancel bar (Manage only): edits are staged until Save -->
+  <div id="saveBarManage">
+    <div class="row2">
+      <button class="btn primary" id="btnSaveManage" type="button">💾 Save changes</button>
+      <button class="btn" id="btnCancelManage" type="button">↩ Cancel</button>
+    </div>
+    <div id="saveStateBar" style="margin-top:6px;font-size:12px;color:var(--accent)">✓ No unsaved changes</div>
+  </div>
+</div>
+
+<!-- Discard-changes dialog (mirrors APK) -->
+<div id="discardDialog">
+  <div class="dlg">
+    <h3>Unsaved changes</h3>
+    <p>You have changes that are not saved yet.</p>
+    <div class="btn-row">
+      <button class="btn primary" id="dlgSave" type="button">Save changes</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn danger" id="dlgDiscard" type="button">Discard</button>
+      <button class="btn" id="dlgKeep" type="button">Keep editing</button>
+    </div>
+  </div>
 </div>
 
 <!-- ══════════ BOTTOM NAV ══════════ -->
 <nav class="bottom-nav">
   <button id="navSearch"><span class="ic">🔍</span>Search</button>
   <button id="navHome" class="active"><span class="ic">🏠</span>Home</button>
-  <button id="navManage"><span class="ic">⚙️</span>Manage</button>
+  <button id="navExit"><span class="ic">🚪</span>Exit</button>
+  <button id="navBack"><span class="ic">←</span>Back</button>
 </nav>
 
 <div id="toast"></div>
@@ -284,7 +323,7 @@ function loadLocal(){
 }
 function saveLocal(){ try{ localStorage.setItem("dm_sites", JSON.stringify(sites)); }catch(e){} }
 function normalizeSite(s){
-  return { id: s.id||0, name:String(s.name||"Untitled"), url:normalizeUrl(String(s.url||"")), searchTemplate:String(s.searchTemplate||"") };
+  return { id: s.id||0, name:String(s.name||"Untitled"), url:normalizeUrl(String(s.url||"")), searchTemplate:String(s.searchTemplate||""), openExternal: !!s.openExternal };
 }
 function normalizeUrl(u){
   u = (u||"").trim();
@@ -298,15 +337,26 @@ function setStatus(t){
   const b = $("manageStatus"); if(b) b.textContent = t||"";
 }
 function nowTime(){ return new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
+let savedSnapshot = "";
+function snapshotOf(list){ return (list||[]).map(s => [s.name, s.url, s.searchTemplate||""].join("|")).join("\n"); }
+function isDirty(){ return snapshotOf(editor) !== savedSnapshot; }
+function updateSaveBar(){
+  const dirty = isDirty();
+  const txt = dirty ? "● Unsaved changes — tap Save changes to sync everywhere" : "✓ No unsaved changes";
+  const col = dirty ? "#FFB300" : "var(--accent)";
+  const el = $("saveState"); if(el){ el.textContent = txt; el.style.color = col; }
+  const bar = $("saveStateBar"); if(bar){ bar.textContent = txt; bar.style.color = col; }
+  const btn = $("btnSaveManage"); if(btn){ btn.textContent = dirty ? "💾 Save changes" : "✓ Saved"; btn.disabled = !dirty; }
+  const cancel = $("btnCancelManage"); if(cancel) cancel.disabled = !dirty;
+}
 function markSaved(){
-  const el = $("saveState"); if(!el) return;
-  el.textContent = "✓ Saved & synced everywhere · " + nowTime();
-  el.style.color = "var(--accent)";
+  savedSnapshot = snapshotOf(sites);
+  updateSaveBar();
 }
 function markDirty(){
-  const el = $("saveState"); if(!el) return;
-  el.textContent = "● Unsaved changes — saving automatically…";
-  el.style.color = "#FFB300";
+  const txt = "● Unsaved changes — tap Save changes to sync everywhere";
+  const el = $("saveState"); if(el){ el.textContent = txt; el.style.color = "#FFB300"; }
+  const bar = $("saveStateBar"); if(bar){ bar.textContent = txt; bar.style.color = "#FFB300"; }
 }
 
 /* Open a site INSIDE the app (in-app viewer with our controls still visible).
@@ -436,15 +486,10 @@ function renderTiles(){
     b.className = "tile"; b.dataset.open = "1"; b.tabIndex = 0;
     b.style.background = grad(i);
     b.innerHTML = `<span class="letter">${escapeHtml(letterOf(s.name))}</span>
-      <button type="button" class="open-new" title="Open in new tab">↗</button>
       <span class="scrim"><span class="n">${escapeHtml(s.name)}</span><br><span class="h">${escapeHtml(hostOf(s.url))}</span></span>`;
     b.setAttribute("role", "button");
     b.setAttribute("aria-label", "Open " + s.name + " here");
     b.onclick = () => openHere(normalizeUrl(s.url));
-    b.querySelector(".open-new").onclick = e => {
-      e.stopPropagation();
-      window.open(normalizeUrl(s.url), "_blank", "noopener");
-    };
     box.appendChild(b);
   });
   $("empty").style.display = list.length===0 ? "block" : "none";
@@ -473,7 +518,7 @@ $("etSearch").addEventListener("keydown", e => {
   if(e.key === "Enter"){ e.preventDefault(); runDeep($("etSearch").value); }
 });
 $("btnClear").onclick = () => { $("etSearch").value=""; $("btnClear").style.display="none"; exitDeep(); $("etSearch").focus(); };
-$("btnDeepSearch").onclick = () => runDeep($("etSearch").value);
+
 
 /* ───────── Deep search ───────── */
 function applyTpl(tpl, base, qEnc){
@@ -698,7 +743,7 @@ const GLOBAL_URL = "https://mantledb.sh/v2/dilavarmovies-p7x9q2/sites";
 let syncTimer = null, applyTimer = null;
 function cleanSites(arr){
   return (arr||[]).map(normalizeSite).filter(s => s.name.trim() || s.url.trim())
-    .map(s => ({name:s.name, url:s.url, searchTemplate:s.searchTemplate||""}));
+    .map(s => ({name:s.name, url:s.url, searchTemplate:s.searchTemplate||"", openExternal: !!s.openExternal}));
 }
 async function fetchGlobalSites(){
   const r = await fetch(GLOBAL_URL);
@@ -758,13 +803,18 @@ function showView(v){
   /* NOTE: must set explicit "block" — "" would fall back to the CSS display:none on #manageView */
   $("homeView").style.display = home ? "block" : "none";
   $("manageView").style.display = home ? "none" : "block";
-  $("navHome").classList.toggle("active", home);
-  $("navManage").classList.toggle("active", !home);
-  if(!home){ editor = sites.map(s=>({...s})); renderEditor(); }
+  const sb = $("saveBarManage"); if(sb) sb.style.display = home ? "none" : "block";
+  setActiveNav(home ? "navHome" : "");
+  if(!home){
+    editor = sites.map(s=>({...s}));
+    savedSnapshot = snapshotOf(sites);
+    renderEditor();
+    updateSaveBar();
+  }
   window.scrollTo(0,0);
 }
 function setActiveNav(id){
-  ["navSearch","navHome","navManage"].forEach(x => {
+  ["navSearch","navHome","navExit","navBack"].forEach(x => {
     const el = $(x); if(el) el.classList.toggle("active", x===id);
   });
 }
@@ -777,9 +827,7 @@ function readEditorDom(){
 }
 function commitEditor(rows){
   editor = (rows||[]).map(normalizeSite).filter(s => s.name.trim() || s.url.trim());
-  sites = editor.map(s=>({...s}));
-  saveLocal(); renderTiles();
-  scheduleGlobalPush();
+  updateSaveBar();
 }
 function renderEditor(){
   const box = $("editorList");
@@ -804,7 +852,7 @@ function renderEditor(){
       </div>`;
     card.querySelector('[data-act="up"]').onclick = () => { const rows = readEditorDom(); if(i>0){ [rows[i-1],rows[i]]=[rows[i],rows[i-1]]; commitEditor(rows); renderEditor(); } };
     card.querySelector('[data-act="down"]').onclick = () => { const rows = readEditorDom(); if(i<rows.length-1){ [rows[i+1],rows[i]]=[rows[i],rows[i+1]]; commitEditor(rows); renderEditor(); } };
-    card.querySelector('[data-act="del"]').onclick = () => { const rows = readEditorDom(); rows.splice(i,1); commitEditor(rows); renderEditor(); setStatus("✓ Site deleted — syncing everywhere…"); };
+    card.querySelector('[data-act="del"]').onclick = () => { const rows = readEditorDom(); rows.splice(i,1); commitEditor(rows); renderEditor(); setStatus("Site deleted (unsaved) — tap Save changes"); };
     card.querySelector('[data-act="edit"]').onclick = () => { card.querySelector(".f-name").focus(); };
     card.querySelectorAll("input").forEach(inp => inp.addEventListener("input", scheduleApplyLocal));
     box.appendChild(card);
@@ -816,27 +864,116 @@ function applyEditorLocal(){
   commitEditor(readEditorDom());
 }
 $("btnAddSite").onclick = () => {
-  applyEditorLocal();
   const name = $("newName").value.trim();
   const url = $("newUrl").value.trim();
   if(!name || !url){ setStatus("⚠ Enter a site name and URL."); return; }
-  sites.push(normalizeSite({name, url, searchTemplate: $("newTpl").value}));
-  editor = sites.map(s=>({...s}));
-  saveLocal(); renderTiles(); renderEditor(); scheduleGlobalPush();
+  applyEditorLocal();
+  editor.push(normalizeSite({name, url, searchTemplate: $("newTpl").value}));
+  renderEditor(); updateSaveBar();
   $("newName").value=""; $("newUrl").value=""; $("newTpl").value="";
-  setStatus("✓ Site added — syncing everywhere…");
+  setStatus("Site added (unsaved) — tap Save changes");
   const cards = document.querySelectorAll(".editor-card");
   const last = cards[cards.length-1];
   if(last) setTimeout(() => last.scrollIntoView({behavior:"smooth", block:"center"}), 80);
 };
 
+/* ───────── Staged Save / Cancel (mirrors APK Manage) ───────── */
+async function saveChangesWeb(){
+  applyEditorLocal();
+  sites = editor.map(s=>({...s}));
+  saveLocal(); renderTiles();
+  const el = $("saveState"); if(el){ el.textContent = "Saving everywhere…"; el.style.color = "#FFB300"; }
+  try{
+    await pushGlobal();
+    savedSnapshot = snapshotOf(sites);
+    updateSaveBar();
+    setStatus("✓ Saved & synced everywhere · " + nowTime());
+  }catch(e){
+    updateSaveBar();
+    setStatus("⚠ Saved on this device, but cloud sync failed: "+e.message+" — tap Save again when online.");
+  }
+}
+function discardChangesWeb(){
+  editor = sites.map(s=>({...s}));
+  savedSnapshot = snapshotOf(sites);
+  renderEditor();
+  updateSaveBar();
+  setStatus("Changes discarded");
+}
+function handleManageBackWeb(){
+  if(!isDirty()){ showView("home"); setActiveNav("navHome"); return; }
+  $("discardDialog").style.display = "flex";
+}
+$("btnSaveManage").onclick = () => saveChangesWeb();
+$("btnCancelManage").onclick = () => discardChangesWeb();
+$("dlgKeep").onclick = () => { $("discardDialog").style.display = "none"; };
+$("dlgDiscard").onclick = () => { $("discardDialog").style.display = "none"; discardChangesWeb(); showView("home"); setActiveNav("navHome"); };
+$("dlgSave").onclick = async () => { $("discardDialog").style.display = "none"; await saveChangesWeb(); showView("home"); setActiveNav("navHome"); };
+$("btnImportM").onclick = async () => {
+  const raw = $("etJsonUrlM").value.trim();
+  if(!raw){ setStatus("⚠ Paste a JSON URL first."); return; }
+  const btn = $("btnImportM");
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Importing…";
+  try{
+    const r = await fetch(normalizeUrl(raw));
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const text = await r.text();
+    const trimmed = text.trim();
+    let arr = null;
+    try{ arr = trimmed.startsWith("[") ? JSON.parse(trimmed) : (JSON.parse(trimmed).sites || null); }catch(e){ arr = null; }
+    if(!Array.isArray(arr)) throw new Error("No sites array found in JSON");
+    applyEditorLocal();
+    const urls = new Set(editor.map(s => normalizeUrl(s.url).toLowerCase()));
+    let added = 0;
+    arr.forEach(o => {
+      if(o && o.url){
+        const u = normalizeUrl(String(o.url));
+        if(!urls.has(u.toLowerCase())){
+          urls.add(u.toLowerCase());
+          editor.push(normalizeSite({name:String(o.name||"Imported"), url:u, searchTemplate:String(o.searchTemplate||""), openExternal: !!o.openExternal}));
+          added++;
+        }
+      }
+    });
+    renderEditor(); updateSaveBar();
+    setStatus("Imported " + added + " site(s) (unsaved) — tap Save changes");
+  }catch(e){
+    setStatus("⚠ Import failed: "+e.message+" (some JSON links block browsers — use the app Manage import for those)");
+  }
+  btn.disabled = false; btn.textContent = old;
+};
+
 /* ───────── Navigation ───────── */
 function goHomeView(){ showView("home"); }
+function showToastMsg(msg){
+  const t = $("toast");
+  t.innerHTML = msg;
+  t.style.display = "block";
+  setTimeout(() => { if(t.innerHTML === msg) t.style.display = "none"; }, 2500);
+}
+let exitPressedAt = 0;
 $("btnGear").onclick = () => showView("manage");
-$("btnBack").onclick = () => { showView("home"); setActiveNav("navHome"); };
-$("navSearch").onclick = () => { goHomeView(); setActiveNav("navSearch"); window.scrollTo(0,0); setTimeout(()=>$("etSearch").focus(),60); };
+$("btnBack").onclick = () => handleManageBackWeb();
+$("navSearch").onclick = () => {
+  goHomeView(); setActiveNav("navSearch"); window.scrollTo(0,0);
+  setTimeout(() => {
+    $("etSearch").focus();
+    const q = $("etSearch").value.trim();
+    if(q) runDeep(q);
+  }, 60);
+};
 $("navHome").onclick = () => { goHomeView(); setActiveNav("navHome"); $("etSearch").value=""; $("btnClear").style.display="none"; exitDeep(); window.scrollTo(0,0); };
-$("navManage").onclick = () => showView("manage");
+$("navExit").onclick = () => {
+  const now = Date.now();
+  if(now - exitPressedAt < 2200){ try{ window.close(); }catch(e){} showToastMsg("You can close this tab to exit Dilavar Movies."); }
+  else { exitPressedAt = now; showToastMsg("Press Exit again to close"); }
+};
+$("navBack").onclick = () => {
+  if($("manageView").style.display === "block"){ handleManageBackWeb(); return; }
+  if(deepActive){ exitDeep(); setActiveNav("navHome"); return; }
+  if(window.history.length > 1) history.back();
+  else showToastMsg("Already at Home");
+};
 
 /* ───────── D-Pad / arrow-key spatial navigation (TV browsers) ───────── */
 document.addEventListener("keydown", e => {
