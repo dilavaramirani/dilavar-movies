@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV Leanback banner (320x180 dp ratio). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#1A2028"
+                android:endColor="#0A0D12" />
+        </shape>
+    </item>
+    <!-- Deck of site "cards" glyph -->
+    <item
+        android:gravity="center_vertical|start"
+        android:start="24dp"
+        android:width="56dp"
+        android:height="40dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="6dp" />
+            <solid android:color="#2B6E8C" />
+        </shape>
+    </item>
+    <item
+        android:gravity="center_vertical|start"
+        android:start="32dp"
+        android:width="56dp"
+        android:height="40dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="6dp" />
+            <solid android:color="#4FC3F7" />
+        </shape>
+    </item>
+    <item
+        android:gravity="center_vertical|start"
+        android:start="40dp"
+        android:width="56dp"
+        android:height="40dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="6dp" />
+            <solid android:color="#0E1116" />
+            <stroke android:width="2dp" android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <!-- Name plate -->
+    <item
+        android:gravity="center_vertical|end"
+        android:end="24dp"
+        android:width="170dp"
+        android:height="28dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="6dp" />
+            <solid android:color="#4FC3F7" />
+        </shape>
+    </item>
+</layer-list>
