@@ -310,19 +310,36 @@ let viewerTimers = [];
 function clearViewerTimers(){ viewerTimers.forEach(clearTimeout); viewerTimers = []; }
 function scheduleViewerChecks(){
   clearViewerTimers();
-  /* Definite signals only (readable about:blank / chrome-error).
-     We deliberately do NOT guess from child-frame counts: slow single-page
-     sites (e.g. vidbox) have zero child frames while loading fine, and
-     guessing used to cover working sites with the blocked screen.
-     Truly refused sites still show Chrome's own message + our hint bar. */
-  viewerTimers.push(setTimeout(() => checkViewerBlocked(), 1200));
-  viewerTimers.push(setTimeout(() => checkViewerBlocked(), 3000));
+  /* Early check: definite Chrome error page -> go direct.
+     Late check (4.5s): still unreadable + no child frames -> likely refused;
+     show blocked screen where the user picks Open directly / Keep watching.
+     (Slow SPAs can false-alarm here — Keep watching dismisses it.) */
+  viewerTimers.push(setTimeout(() => checkViewerBlocked(false), 1500));
+  viewerTimers.push(setTimeout(() => checkViewerBlocked(true), 4500));
+}
+const NO_EMBED_HOSTS = ["youtube.com","youtu.be","google.com","bing.com","duckduckgo.com",
+  "facebook.com","instagram.com","twitter.com","x.com","netflix.com","primevideo.com",
+  "twitch.tv","hotstar.com","disneyplus.com","reddit.com","vidbox.cx","vimeo.com"];
+function isKnownNoEmbed(host){ return NO_EMBED_HOSTS.some(d => host === d || host.endsWith("."+d)); }
+function rememberedNoEmbed(){ try{ return JSON.parse(localStorage.getItem("dm_noembed") || "[]"); }catch(e){ return []; } }
+function rememberNoEmbed(host){
+  try{
+    const a = rememberedNoEmbed();
+    if(!a.includes(host)){ a.push(host); localStorage.setItem("dm_noembed", JSON.stringify(a)); }
+  }catch(e){}
+}
+function goDirectSameTab(){
+  if(!currentViewerUrl) return;
+  rememberNoEmbed(hostOf(currentViewerUrl).toLowerCase());
+  location.href = currentViewerUrl;
 }
 function openHere(url){
-  /* v9: same-tab direct for EVERY site. Most streaming sites refuse embedding
-     (X-Frame-Options), so the site's own full page is the reliable web option.
-     Browser Back returns here instantly (app state lives in localStorage). */
-  location.href = url;
+  /* v10 hybrid: keep the site INSIDE the app (bottom bar stays usable) when the
+     site allows embedding. Known/refusing sites go straight to their own page
+     in this tab (browser Back returns here). */
+  const host = hostOf(url).toLowerCase();
+  if(isKnownNoEmbed(host) || rememberedNoEmbed().includes(host)){ location.href = url; return; }
+  openViewer(url);
 }
 function openViewer(url){
   currentViewerUrl = url;
@@ -339,13 +356,29 @@ function openViewer(url){
   scheduleViewerChecks();
   if(!viewerPushed){ history.pushState({dmViewer:1}, ""); viewerPushed = true; }
 }
-function checkViewerBlocked(){
+function checkViewerBlocked(late){
   if(!viewerOpen) return;
   const frame = $("viewerFrame");
-  let href = null;
-  try{ href = frame.contentWindow.location.href; }catch(e){ return; /* cross-origin: readability lost, assume loading. Hint bar covers refusals. */ }
-  if(!href || href === "about:blank" || href.indexOf("chrome-error") === 0){
-    $("viewerBlocked").style.display = "flex";
+  let href = null, threw = false;
+  try{ href = frame.contentWindow.location.href; }catch(e){ threw = true; }
+  if(!threw){
+    if(href && href.indexOf("chrome-error") === 0){
+      rememberNoEmbed(hostOf(currentViewerUrl).toLowerCase());
+      location.href = currentViewerUrl;
+      return;
+    }
+    if(late && (!href || href === "about:blank")){
+      rememberNoEmbed(hostOf(currentViewerUrl).toLowerCase());
+      location.href = currentViewerUrl;
+      return;
+    }
+    if(href && /^https?:/i.test(href)) clearViewerTimers(); /* readable loaded page */
+    return;
+  }
+  if(late){
+    let len = -1;
+    try{ len = frame.contentWindow.length; }catch(e){}
+    if(len === 0) $("viewerBlocked").style.display = "flex";
   }
 }
 function closeViewer(fromPop){
@@ -375,8 +408,8 @@ $("viewerBack").onclick = () => closeViewer(false);
 $("blockedClose").onclick = () => closeViewer(false);
 $("blockedKeep").onclick = () => { $("viewerBlocked").style.display = "none"; $("viewerHint").style.display = "none"; clearViewerTimers(); };
 $("viewerHintClose").onclick = () => { $("viewerHint").style.display = "none"; };
-$("viewerOpen").onclick = () => { if(currentViewerUrl) window.open(currentViewerUrl, "_blank", "noopener"); };
-$("blockedOpen").onclick = () => { if(currentViewerUrl) window.open(currentViewerUrl, "_blank", "noopener"); };
+$("viewerOpen").onclick = () => goDirectSameTab();
+$("blockedOpen").onclick = () => goDirectSameTab();
 $("viewerReload").onclick = () => {
   if(!currentViewerUrl) return;
   const frame = $("viewerFrame");
