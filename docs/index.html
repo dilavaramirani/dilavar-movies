@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -164,7 +164,7 @@ button{font-family:inherit}
   <div class="deep-list" id="deepList"></div>
 
   <p class="small-note">💡 Deep Search finds the same movie on every site at once. Tap a result to open it there.<br>
-  📺 TV: use your remote / arrow keys to move · OK (Enter) opens · this web version + the APK share the same sync PIN.</p>
+  📺 TV: use your remote / arrow keys to move · OK (Enter) opens · sites auto-sync everywhere — no PIN needed.</p>
 </div>
 
 <!-- ══════════ MANAGE ══════════ -->
@@ -183,14 +183,11 @@ button{font-family:inherit}
   <div id="manageStatus"></div>
 
   <div class="card">
-    <h2>☁ Cloud Sync — 4-digit PIN</h2>
-    <p>Create a PIN once, enter the same PIN on phone / TV / PC — sites stay in sync everywhere.</p>
-    <input id="pinInput" class="pin-input" inputmode="numeric" maxlength="4" placeholder="····">
-    <div class="pin-show" id="pinShow">Your PIN<br><b id="pinBig"></b></div>
+    <h2>☁ Auto-Sync — everywhere, automatically</h2>
+    <p>One global list for all your devices (web, phone, TV). Every edit saves and syncs everywhere by itself — no PIN, no codes, no buttons to press.</p>
+    <div id="saveState">✓ Ready</div>
     <div class="btn-row">
-      <button class="btn primary" id="btnCreatePin">✨ Create PIN</button>
-      <button class="btn" id="btnPull">↓ Pull</button>
-      <button class="btn" id="btnPush">↑ Push</button>
+      <button class="btn" id="btnReset">↺ Reset to samples</button>
     </div>
   </div>
 
@@ -205,16 +202,6 @@ button{font-family:inherit}
 
   <div class="section-title" style="margin-left:18px">Your sites <span id="listCount" style="color:var(--muted);font-size:13px;font-weight:400"></span></div>
   <div id="editorList"></div>
-
-  <div class="card">
-    <h2>💾 Sync these edits</h2>
-    <p>Edits above are saved on this device instantly. Use <b>↑ Push</b> (PIN card) to publish them to your phone &amp; TV.</p>
-    <div id="saveState">✓ Ready</div>
-    <div class="btn-row">
-      <button class="btn primary" id="btnSaveLocal">Save on this device</button>
-      <button class="btn" id="btnReset">↺ Reset samples</button>
-    </div>
-  </div>
 
   <p class="small-note">📱 <b>Install this web app:</b> Chrome menu (⋮) → “Install app / Add to Home screen”.<br>
   🔄 <b>Updates are instant:</b> reopen the installed web app — it always shows the newest version, no reinstalling.<br>
@@ -306,12 +293,12 @@ function setStatus(t){
 function nowTime(){ return new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
 function markSaved(){
   const el = $("saveState"); if(!el) return;
-  el.textContent = "✓ Saved on this device · " + nowTime();
+  el.textContent = "✓ Saved & synced everywhere · " + nowTime();
   el.style.color = "var(--accent)";
 }
 function markDirty(){
   const el = $("saveState"); if(!el) return;
-  el.textContent = "● Unsaved changes — tap “Save on this device” below";
+  el.textContent = "● Unsaved changes — saving automatically…";
   el.style.color = "#FFB300";
 }
 
@@ -330,6 +317,13 @@ function scheduleViewerChecks(){
 function openHere(url){
   const host = hostOf(url);
   if(/google\.|bing\.com|duckduckgo\.com|search\.yahoo/.test(host)){ location.href = url; return; }
+  /* Sites that always refuse embedding: go straight there (same tab) instead of
+     showing a blocked frame. Back button returns to this app. */
+  const NO_EMBED = ["youtube.com","youtu.be","facebook.com","instagram.com","twitter.com","x.com",
+    "netflix.com","primevideo.com","twitch.tv","hotstar.com","disneyplus.com","reddit.com"];
+  for(const d of NO_EMBED){
+    if(host === d || host.endsWith("."+d)){ location.href = url; return; }
+  }
   openViewer(url);
 }
 function openViewer(url){
@@ -548,70 +542,62 @@ async function runDeep(raw){
   });
 }
 
-/* ───────── Cloud sync (4-digit PIN, shared directory) ───────── */
-async function apiJson(url, opts){
-  const r = await fetch(url, opts);
+/* ───────── Global auto-sync (one list everywhere, no PIN) ───────── */
+const GLOBAL_URL = "https://mantledb.sh/v2/dilavarmovies-p7x9q2/sites";
+let syncTimer = null, applyTimer = null;
+function cleanSites(arr){
+  return (arr||[]).map(normalizeSite).filter(s => s.name.trim() || s.url.trim())
+    .map(s => ({name:s.name, url:s.url, searchTemplate:s.searchTemplate||""}));
+}
+async function fetchGlobalSites(){
+  const r = await fetch(GLOBAL_URL);
   if(!r.ok) throw new Error("HTTP "+r.status);
-  return r.json();
+  const j = await r.json();
+  return ((j && j.sites) || []).map(normalizeSite);
 }
-async function getPins(){
-  const j = await apiJson(BASE+"/"+DIRECTORY_ID);
-  return (j.data && j.data.pins) || {};
+async function pushGlobal(){
+  const payload = cleanSites(sites);
+  const r = await fetch(GLOBAL_URL, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({sites:payload})});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  try{ localStorage.setItem("dm_last_sync", new Date().toISOString()); }catch(e){}
 }
-async function savePinsMap(pins){
-  await apiJson(BASE+"/"+DIRECTORY_ID, {method:"PUT", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({name:"dilavar-movies-pins", data:{pins}})});
-}
-async function postSites(arr){
-  const j = await apiJson(BASE, {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({name:"dilavar-movies-sites", data:{sites:arr}})});
-  if(!j.id) throw new Error("Could not create cloud storage");
-  return j.id;
-}
-async function resolvePin(pin){
-  const pins = await getPins();
-  return pins[pin] || null;
-}
-async function createPin(sitesArr){
-  let lastErr = null;
-  for(let attempt=0; attempt<6; attempt++){
+function scheduleGlobalPush(){
+  const el = $("saveState");
+  if(el){ el.textContent = "Saving everywhere…"; el.style.color = "#FFB300"; }
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
     try{
-      const pins = await getPins();
-      let pin;
-      do{ pin = String(1000 + Math.floor(Math.random()*9000)); }while(pins[pin]);
-      const oid = await postSites(sitesArr);
-      pins[pin] = oid;
-      await savePinsMap(pins);
-      const check = await getPins();
-      if(check[pin] === oid) return {pin, oid};
-      if(!check[pin]){ check[pin] = oid; await savePinsMap(check); return {pin, oid}; }
-    }catch(e){ lastErr = e; }
+      await pushGlobal();
+      markSaved();
+      setStatus("✓ Saved & synced everywhere · " + nowTime());
+    }catch(e){
+      if(el){ el.textContent = "✓ Saved on this device · sync will retry on next edit ("+e.message+")"; el.style.color = "#FFB300"; }
+      setStatus("⚠ Saved on this device, but cloud sync failed: "+e.message+" — it retries automatically on your next edit.");
+    }
+  }, 900);
+}
+function scheduleApplyLocal(){
+  markDirty();
+  clearTimeout(applyTimer);
+  applyTimer = setTimeout(() => applyEditorLocal(), 700);
+}
+async function pullGlobalInit(){
+  try{
+    const remote = await fetchGlobalSites();
+    if(remote.length){
+      sites = remote; saveLocal(); renderTiles();
+      if($("manageView").style.display === "block"){ editor = sites.map(s=>({...s})); renderEditor(); }
+      markSaved();
+      setStatus("✓ Synced everywhere · " + nowTime());
+    } else {
+      await pushGlobal();
+      markSaved();
+      setStatus("✓ Your sites now sync everywhere automatically · " + nowTime());
+    }
+  }catch(e){
+    const el = $("saveState");
+    if(el){ el.textContent = "✓ Saved on this device · " + nowTime() + " (cloud unreachable — will sync on reopen)"; el.style.color = "var(--accent)"; }
   }
-  throw lastErr || new Error("Could not create PIN");
-}
-function currentPin(){ return $("pinInput").value.trim(); }
-function storePin(pin, oid){
-  try{ localStorage.setItem("dm_pin", pin); if(oid) localStorage.setItem("dm_oid", oid); }catch(e){}
-  $("pinInput").value = pin;
-  $("pinShow").style.display = "block";
-  $("pinBig").textContent = pin;
-}
-async function pullByPin(pin){
-  const oid = await resolvePin(pin);
-  if(!oid) throw new Error("PIN not found — create it on another device first");
-  const j = await apiJson(BASE+"/"+oid);
-  const arr = ((j.data && j.data.sites) || []).map(normalizeSite);
-  storePin(pin, oid);
-  return arr;
-}
-async function pushByPin(pin, arr){
-  let oid = null;
-  try{ oid = localStorage.getItem("dm_oid"); }catch(e){}
-  if(!oid || localStorage.getItem("dm_pin") !== pin) oid = await resolvePin(pin);
-  if(!oid) throw new Error("PIN not found — tap Create PIN first");
-  await apiJson(BASE+"/"+oid, {method:"PUT", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({name:"dilavar-movies-sites", data:{sites:arr}})});
-  storePin(pin, oid);
 }
 
 /* ───────── Manage view ───────── */
@@ -666,7 +652,7 @@ function renderEditor(){
     card.querySelector('[data-act="down"]').onclick = () => { collectEditor(); if(i<editor.length-1){ [editor[i+1],editor[i]]=[editor[i],editor[i+1]]; renderEditor(); } };
     card.querySelector('[data-act="del"]').onclick = () => { collectEditor(); editor.splice(i,1); applyEditorLocal(); renderEditor(); };
     card.querySelector('[data-act="edit"]').onclick = () => { card.querySelector(".f-name").focus(); };
-    card.querySelectorAll("input").forEach(inp => inp.addEventListener("input", markDirty));
+    card.querySelectorAll("input").forEach(inp => inp.addEventListener("input", scheduleApplyLocal));
     box.appendChild(card);
   });
   $("countSub").textContent = editor.length + " site(s) in your deck";
@@ -676,7 +662,7 @@ function applyEditorLocal(){
   collectEditor();
   sites = editor.map(s=>({...s}));
   saveLocal(); renderTiles();
-  markSaved();
+  scheduleGlobalPush();
 }
 $("btnAddSite").onclick = () => {
   applyEditorLocal();
@@ -685,66 +671,14 @@ $("btnAddSite").onclick = () => {
   if(!name || !url){ setStatus("⚠ Enter a site name and URL."); return; }
   sites.push(normalizeSite({name, url, searchTemplate: $("newTpl").value}));
   editor = sites.map(s=>({...s}));
-  saveLocal(); renderTiles(); renderEditor(); markSaved();
+  saveLocal(); renderTiles(); renderEditor(); scheduleGlobalPush();
   $("newName").value=""; $("newUrl").value=""; $("newTpl").value="";
-  setStatus("✓ Site added on this device — tap ↑ Push in Cloud Sync to share it to phone & TV");
+  setStatus("✓ Site added — syncing everywhere…");
   const cards = document.querySelectorAll(".editor-card");
   const last = cards[cards.length-1];
   if(last) setTimeout(() => last.scrollIntoView({behavior:"smooth", block:"center"}), 80);
 };
-$("btnSaveLocal").onclick = () => {
-  applyEditorLocal();
-  const btn = $("btnSaveLocal");
-  const old = btn.textContent;
-  btn.textContent = "✓ Saved!";
-  setStatus("✓ Saved on this device · " + nowTime());
-  setTimeout(() => { btn.textContent = old; }, 1800);
-};
-$("btnReset").onclick = () => { editor = SAMPLES.map(s=>({...s})); applyEditorLocal(); renderEditor(); setStatus("Reset to sample sites."); };
-
-$("btnCreatePin").onclick = async () => {
-  const btn = $("btnCreatePin");
-  try{
-    collectEditor();
-    btn.disabled = true; btn.textContent = "Creating…";
-    setStatus("Creating your PIN…");
-    const {pin, oid} = await createPin(editor.map(normalizeSite));
-    storePin(pin, oid);
-    applyEditorLocal();
-    setStatus("✓ PIN created: "+pin+" — enter this PIN on your other devices, then Pull there.");
-  }catch(e){ setStatus("⚠ Create failed: "+e.message); }
-  btn.disabled = false; btn.textContent = "✨ Create PIN";
-};
-$("btnPull").onclick = async () => {
-  const pin = currentPin();
-  if(!/^\d{4}$/.test(pin)){ setStatus("⚠ Enter the 4-digit PIN first."); return; }
-  const btn = $("btnPull");
-  try{
-    btn.disabled = true; btn.textContent = "Pulling…";
-    setStatus("Pulling sites from cloud…");
-    const arr = await pullByPin(pin);
-    editor = arr.map(s=>({...s}));
-    sites = arr.map(s=>({...s}));
-    saveLocal(); renderTiles(); renderEditor(); markSaved();
-    setStatus(`✓ Pulled ${arr.length} site(s) from cloud · ${nowTime()}`);
-  }catch(e){ setStatus("⚠ Pull failed: "+e.message); }
-  btn.disabled = false; btn.textContent = "↓ Pull";
-};
-$("btnPush").onclick = async () => {
-  const pin = currentPin();
-  if(!/^\d{4}$/.test(pin)){ setStatus("⚠ Enter or create a PIN first."); return; }
-  const btn = $("btnPush");
-  try{
-    collectEditor();
-    btn.disabled = true; btn.textContent = "Pushing…";
-    setStatus("Pushing to cloud…");
-    await pushByPin(pin, editor.map(normalizeSite));
-    applyEditorLocal();
-    setStatus("✓ Pushed to cloud · "+nowTime()+" — your other devices can Pull with PIN "+pin);
-  }catch(e){ setStatus("⚠ Push failed: "+e.message); }
-  btn.disabled = false; btn.textContent = "↑ Push";
-};
-
+$("btnReset").onclick = () => { editor = SAMPLES.map(s=>({...s})); applyEditorLocal(); renderEditor(); setStatus("Reset to sample sites — syncing everywhere…"); };
 /* ───────── Navigation ───────── */
 function goHomeView(){ showView("home"); }
 $("btnGear").onclick = () => showView("manage");
@@ -822,19 +756,9 @@ window.addEventListener("beforeinstallprompt", e => {
 
 /* ───────── Init ───────── */
 (function init(){
-  try{
-    const pin = localStorage.getItem("dm_pin");
-    const oid = localStorage.getItem("dm_oid");
-    if(pin){ $("pinInput").value = pin; $("pinShow").style.display="block"; $("pinBig").textContent=pin; }
-    if(pin && oid){
-      pullByPin(pin).then(arr => {
-        sites = arr.map(s=>({...s})); saveLocal(); renderTiles(); markSaved();
-        setStatus("✓ Synced "+arr.length+" site(s) from cloud · "+nowTime());
-      }).catch(()=>{});
-    }
-  }catch(e){}
   renderTiles();
   markSaved();
+  pullGlobalInit();
 })();
 </script>
 </body>
