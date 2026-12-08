@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Dilavar Movies</string>
+    <string name="manage_sites_title">Manage Sites</string>
+    <string name="import_btn">Import</string>
+</resources>
