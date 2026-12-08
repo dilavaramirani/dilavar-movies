@@ -1,0 +1,75 @@
+# SiteDeck built-in lightweight ad/tracker blocklist.
+# One hostname fragment per line. Requests whose URL host CONTAINS any of these
+# strings are blocked with an empty response when Ad-Block is ON.
+# Lines starting with # are comments.
+
+# Google ads
+doubleclick.net
+googlesyndication.com
+googletagservices.com
+googleadservices.com
+google-analytics.com
+googletagmanager.com
+adservice.google
+2mdn.net
+ads.g.doubleclick
+pagead2.googlesyndication
+
+# Pop / redirect networks
+popads.net
+popcash.net
+popmyads.com
+propellerads.com
+propellerclick.com
+adclick
+clickadu.com
+onclickads.net
+adcash.com
+
+# Adult ad networks
+exoclick.com
+trafficjunky.net
+juicyads.com
+plugrush.com
+ero-advertising.com
+adskeeper.com
+tsyndicate.com
+mgid.com
+revenuehits.com
+
+# Large exchanges / RTB
+adnxs.com
+criteo.com
+criteo.net
+taboola.com
+outbrain.com
+pubmatic.com
+rubiconproject.com
+openx.net
+smartadserver.com
+casalemedia.com
+adform.net
+yieldmo.com
+sharethrough.com
+indexww.com
+zedo.com
+adcolony.com
+applovin.com
+unityads.unity3d.com
+media.net
+revcontent.com
+content-ad.net
+adnium.com
+bidvertiser.com
+
+# Trackers / measurement
+moatads.com
+moatpixel
+scorecardresearch.com
+quantserve.com
+hotjar.com
+crazyegg.com
+histats.com
+appsflyer.com
+adsymptotic.com
+amazon-adsystem.com
