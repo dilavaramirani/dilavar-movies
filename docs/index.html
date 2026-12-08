@@ -102,6 +102,12 @@ button{font-family:inherit}
 #toast{position:fixed;left:16px;right:16px;bottom:104px;background:#26313F;border:1px solid var(--accent);color:var(--text);border-radius:16px;padding:14px 16px;font-size:14px;display:none;z-index:99;box-shadow:0 8px 24px #000c}
 #toast button{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:8px 16px;font-weight:700;margin-left:10px;cursor:pointer}
 #status{margin:0 18px 6px;color:var(--accent);font-size:13px;min-height:18px}
+.search-go{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;flex:0 0 auto}
+.search-go:focus-visible{outline:3px solid #fff}
+.tile .open-new{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:15px;cursor:pointer;z-index:2}
+.tile .open-new:focus-visible{outline:2px solid #fff}
+#openingToast{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#26313F;border:1px solid var(--accent);color:var(--text);border-radius:18px;padding:18px 24px;font-size:16px;text-align:center;display:none;z-index:100;box-shadow:0 12px 32px #000d;max-width:86vw}
+#openingToast small{color:var(--muted);display:block;margin-top:4px;font-size:13px}
 @media (min-width:1100px){ .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} .tile .letter{font-size:58px} }
 </style>
 </head>
@@ -123,21 +129,18 @@ button{font-family:inherit}
   <div class="search-zone">
     <div class="search-pill">
       <span class="mag">🔍</span>
-      <input id="etSearch" type="search" placeholder="Search movies, shows…" autocomplete="off">
+      <input id="etSearch" type="search" placeholder="Movie / show name to deep-search…" autocomplete="off">
       <button class="clear-btn" id="btnClear" title="Clear">✕</button>
+      <button class="search-go" id="btnDeepSearch" type="button">Search</button>
     </div>
-    <div class="segment">
-      <button id="modeFilter" class="active">Filter my sites</button>
-      <button id="modeDeep">🔎 Deep Search</button>
-    </div>
-    <div class="hint" id="searchHint">Filter: type to narrow your site tiles instantly</div>
+    <div class="hint" id="searchHint">Type a movie name and tap Search — finds it inside every site at once</div>
   </div>
 
   <div id="status"></div>
   <div class="section-title" id="resultsTitle">Your Sites</div>
 
   <div class="grid" id="tiles"></div>
-  <div class="empty" id="empty">No matching sites.<br>Try Deep Search to look inside every site.</div>
+  <div class="empty" id="empty">No sites yet.<br>Add your sites in ⚙ Manage.</div>
   <div class="deep-list" id="deepList"></div>
 
   <p class="small-note">💡 Deep Search finds the same movie on every site at once. Tap a result to open it there.<br>
@@ -199,11 +202,11 @@ button{font-family:inherit}
 <nav class="bottom-nav">
   <button id="navSearch"><span class="ic">🔍</span>Search</button>
   <button id="navHome" class="active"><span class="ic">🏠</span>Home</button>
-  <button id="navDeep"><span class="ic">🎬</span>Deep</button>
   <button id="navManage"><span class="ic">⚙️</span>Manage</button>
 </nav>
 
 <div id="toast"></div>
+<div id="openingToast"></div>
 
 <script>
 "use strict";
@@ -222,7 +225,7 @@ const PALETTE = [
 
 /* ───────── State ───────── */
 const $ = id => document.getElementById(id);
-let mode = "filter";
+let deepActive = false;
 let sites = loadLocal();
 let editor = [];
 let editorLoadedFromCloud = false;
@@ -247,59 +250,62 @@ function letterOf(name){ return (String(name||"").trim().charAt(0)||"▶").toUpp
 function grad(i){ const c = PALETTE[i % PALETTE.length]; return `linear-gradient(135deg,${c[0]},${c[1]})`; }
 function setStatus(t){ $("status").textContent = t||""; }
 
+/* Open a site HERE (same tab, fullscreen) — browser Back returns to this app.
+   The tiny ↗ button on each tile is the only thing that opens a new tab. */
+function openHere(url){
+  const host = hostOf(url);
+  const t = $("openingToast");
+  t.innerHTML = `Opening ${escapeHtml(host)} here…<small>Use ← Back to return to Dilavar Movies</small>`;
+  t.style.display = "block";
+  setTimeout(() => { location.href = url; }, 450);
+}
+
 /* ───────── Rendering: tiles ───────── */
 function renderTiles(){
-  const q = $("etSearch").value.trim().toLowerCase();
-  const list = !q ? sites : sites.filter(s => s.name.toLowerCase().includes(q) || s.url.toLowerCase().includes(q));
+  const list = sites;
   const box = $("tiles");
   box.innerHTML = "";
   list.forEach((s, i) => {
-    const b = document.createElement("button");
-    b.className = "tile"; b.type = "button"; b.dataset.open = "1";
+    const b = document.createElement("article");
+    b.className = "tile"; b.dataset.open = "1"; b.tabIndex = 0;
     b.style.background = grad(i);
     b.innerHTML = `<span class="letter">${escapeHtml(letterOf(s.name))}</span>
+      <button type="button" class="open-new" title="Open in new tab">↗</button>
       <span class="scrim"><span class="n">${escapeHtml(s.name)}</span><br><span class="h">${escapeHtml(hostOf(s.url))}</span></span>`;
-    b.setAttribute("aria-label", "Open " + s.name);
-    b.onclick = () => window.open(normalizeUrl(s.url), "_blank", "noopener");
+    b.setAttribute("role", "button");
+    b.setAttribute("aria-label", "Open " + s.name + " here");
+    b.onclick = () => openHere(normalizeUrl(s.url));
+    b.querySelector(".open-new").onclick = e => {
+      e.stopPropagation();
+      window.open(normalizeUrl(s.url), "_blank", "noopener");
+    };
     box.appendChild(b);
   });
-  $("empty").style.display = (list.length===0 && q) ? "block" : "none";
-  if(mode === "filter") $("resultsTitle").textContent = q ? `Matching sites (${list.length})` : "Your Sites";
+  $("empty").style.display = list.length===0 ? "block" : "none";
+  if(!deepActive) $("resultsTitle").textContent = "Your Sites";
   $("countSub").textContent = sites.length + " site(s) in your deck";
   $("listCount").textContent = sites.length ? `(${sites.length})` : "";
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-/* ───────── Search modes ───────── */
-function setMode(m){
-  mode = m;
-  $("modeFilter").classList.toggle("active", m==="filter");
-  $("modeDeep").classList.toggle("active", m==="deep");
-  $("navDeep").classList.toggle("active", m==="deep");
-  $("searchHint").textContent = m==="deep"
-    ? "Deep Search: type a movie name, press Search — opens that title on every site"
-    : "Filter: type to narrow your site tiles instantly";
-  if(m==="filter") exitDeep();
-}
+/* ───────── Search (Deep only) ───────── */
 function exitDeep(){
+  deepActive = false;
   $("deepList").style.display = "none";
   $("tiles").style.display = "";
+  $("resultsTitle").textContent = "Your Sites";
   renderTiles();
 }
 $("etSearch").addEventListener("input", () => {
   const has = $("etSearch").value.length>0;
   $("btnClear").style.display = has ? "block" : "none";
-  if(mode==="filter") renderTiles();
-  else if(!has) exitDeep();
+  if(!has && deepActive) exitDeep();
 });
 $("etSearch").addEventListener("keydown", e => {
-  if(e.key === "Enter"){ e.preventDefault();
-    if(mode==="deep") runDeep($("etSearch").value); else $("etSearch").blur();
-  }
+  if(e.key === "Enter"){ e.preventDefault(); runDeep($("etSearch").value); }
 });
-$("btnClear").onclick = () => { $("etSearch").value=""; $("btnClear").style.display="none"; if(mode==="deep") exitDeep(); else renderTiles(); $("etSearch").focus(); };
-$("modeFilter").onclick = () => setMode("filter");
-$("modeDeep").onclick = () => setMode("deep");
+$("btnClear").onclick = () => { $("etSearch").value=""; $("btnClear").style.display="none"; exitDeep(); $("etSearch").focus(); };
+$("btnDeepSearch").onclick = () => runDeep($("etSearch").value);
 
 /* ───────── Deep search ───────── */
 function applyTpl(tpl, base, qEnc){
@@ -359,6 +365,7 @@ async function runDeep(raw){
   if(!query){ setStatus("Type a movie or show name first."); return; }
   if(!sites.length){ setStatus("Add some sites first (⚙ Manage)."); return; }
   $("etSearch").blur();
+  deepActive = true;
   $("tiles").style.display = "none";
   $("empty").style.display = "none";
   const list = $("deepList");
@@ -375,13 +382,13 @@ async function runDeep(raw){
     let url = null;
     card.onclick = () => {
       if(!url){ setStatus("Still finding search on "+site.name+"…"); return; }
-      window.open(url, "_blank", "noopener");
+      openHere(url);
     };
     list.appendChild(card);
     const stEl = card.querySelector(".st");
     resolveDeepUrl(site, query).then(u => {
       url = u;
-      stEl.textContent = "Tap to open results on " + hostOf(site.url) + " →";
+      stEl.textContent = "Tap to open results here on " + hostOf(site.url) + " →";
       stEl.classList.remove("wait");
       ready++;
       $("resultsTitle").textContent = ready>=sites.length
@@ -389,7 +396,7 @@ async function runDeep(raw){
         : `Deep search for “${query}” — ${ready}/${sites.length} sites ready…`;
     }).catch(() => {
       url = "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
-      stEl.textContent = "Tap to open results on " + hostOf(site.url) + " →";
+      stEl.textContent = "Tap to open results here on " + hostOf(site.url) + " →";
       stEl.classList.remove("wait");
     });
   });
@@ -464,12 +471,18 @@ async function pushByPin(pin, arr){
 /* ───────── Manage view ───────── */
 function showView(v){
   const home = v==="home";
-  $("homeView").style.display = home ? "" : "none";
-  $("manageView").style.display = home ? "none" : "";
+  /* NOTE: must set explicit "block" — "" would fall back to the CSS display:none on #manageView */
+  $("homeView").style.display = home ? "block" : "none";
+  $("manageView").style.display = home ? "none" : "block";
   $("navHome").classList.toggle("active", home);
   $("navManage").classList.toggle("active", !home);
   if(!home){ editor = sites.map(s=>({...s})); renderEditor(); }
   window.scrollTo(0,0);
+}
+function setActiveNav(id){
+  ["navSearch","navHome","navManage"].forEach(x => {
+    const el = $(x); if(el) el.classList.toggle("active", x===id);
+  });
 }
 function collectEditor(){
   document.querySelectorAll(".editor-card").forEach(card => {
@@ -568,10 +581,9 @@ $("btnPush").onclick = async () => {
 /* ───────── Navigation ───────── */
 function goHomeView(){ showView("home"); }
 $("btnGear").onclick = () => showView("manage");
-$("btnBack").onclick = () => showView("home");
-$("navSearch").onclick = () => { goHomeView(); window.scrollTo(0,0); setTimeout(()=>$("etSearch").focus(),60); };
-$("navHome").onclick = () => { goHomeView(); setMode("filter"); $("etSearch").value=""; $("btnClear").style.display="none"; renderTiles(); };
-$("navDeep").onclick = () => { goHomeView(); setMode("deep"); setTimeout(()=>$("etSearch").focus(),60); };
+$("btnBack").onclick = () => { showView("home"); setActiveNav("navHome"); };
+$("navSearch").onclick = () => { goHomeView(); setActiveNav("navSearch"); window.scrollTo(0,0); setTimeout(()=>$("etSearch").focus(),60); };
+$("navHome").onclick = () => { goHomeView(); setActiveNav("navHome"); $("etSearch").value=""; $("btnClear").style.display="none"; exitDeep(); window.scrollTo(0,0); };
 $("navManage").onclick = () => showView("manage");
 
 /* ───────── D-Pad / arrow-key spatial navigation (TV browsers) ───────── */
