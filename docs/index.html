@@ -829,7 +829,7 @@ $("btnAddSite").onclick = () => {
   const last = cards[cards.length-1];
   if(last) setTimeout(() => last.scrollIntoView({behavior:"smooth", block:"center"}), 80);
 };
-$("btnReset").onclick = () => { editor = SAMPLES.map(s=>({...s})); applyEditorLocal(); renderEditor(); setStatus("Reset to sample sites — syncing everywhere…"); };
+
 /* ───────── Navigation ───────── */
 function goHomeView(){ showView("home"); }
 $("btnGear").onclick = () => showView("manage");
