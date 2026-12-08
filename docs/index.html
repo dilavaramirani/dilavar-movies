@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1116">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dilavar Movies</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0E1116; --surface:#161A21; --surface2:#1E2128; --chip:#232830;
+  --accent:#4FC3F7; --accent-dark:#0277BD; --danger:#E53935;
+  --text:#F2F4F8; --muted:#9AA3B0;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,Arial,sans-serif;padding-bottom:92px}
+button{font-family:inherit}
+:focus{outline:none}
+.focusable:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ── Hero ── */
+.hero{background:linear-gradient(180deg,#14263A 0%,#101823 55%,#0E1116 100%);padding:20px 18px 16px}
+.hero-top{display:flex;align-items:center;gap:12px}
+.play-badge{width:46px;height:46px;border-radius:14px;background:var(--accent-dark);display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;box-shadow:0 4px 14px #0008;flex:0 0 auto}
+.hero h1{margin:0;font-size:24px;letter-spacing:.05em}
+.hero .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.icon-btn{margin-left:auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent-dark);font-size:22px;cursor:pointer;flex:0 0 auto}
+.icon-btn:focus-visible{outline:3px solid #fff}
+
+/* ── Search ── */
+.search-zone{padding:16px 16px 0}
+.search-pill{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--chip);border-radius:28px;padding:4px 6px 4px 14px}
+.search-pill .mag{color:var(--accent);font-size:19px}
+.search-pill input{flex:1;background:transparent;border:0;color:var(--text);font-size:16px;padding:10px 4px;min-width:0}
+.search-pill input::placeholder{color:var(--muted)}
+.clear-btn{width:38px;height:38px;border-radius:50%;border:0;background:transparent;color:var(--muted);font-size:17px;cursor:pointer;display:none}
+.segment{display:flex;background:var(--surface);border:1px solid var(--chip);border-radius:16px;padding:4px;margin-top:10px}
+.segment button{flex:1;border:0;border-radius:12px;padding:12px 6px;font-size:14px;font-weight:700;cursor:pointer;background:transparent;color:var(--muted)}
+.segment button.active{background:var(--accent-dark);color:#fff}
+.hint{color:var(--muted);font-size:12px;margin-top:8px}
+
+/* ── Sections & tiles ── */
+.section-title{font-size:19px;font-weight:700;margin:20px 18px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:0 14px}
+.tile{position:relative;border:0;border-radius:20px;aspect-ratio:4/3.4;color:#fff;cursor:pointer;overflow:hidden;text-align:left;box-shadow:0 6px 16px #0009;padding:0}
+.tile .letter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;text-shadow:0 3px 8px #000a;margin-top:-18px}
+.tile .scrim{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,transparent,#000c);padding:20px 10px 8px}
+.tile .scrim .n{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .scrim .h{font-size:11px;color:#C8D2DC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile:focus-visible{outline:3px solid var(--accent);outline-offset:3px;transform:scale(1.04)}
+.empty{display:none;color:var(--muted);font-size:15px;margin:16px 18px;line-height:1.5}
+
+/* ── Deep results ── */
+.deep-list{display:none;flex-direction:column;gap:10px;padding:0 14px}
+.deep-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--chip);border-radius:18px;padding:14px;color:var(--text);cursor:pointer}
+.deep-card .av{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;flex:0 0 auto}
+.deep-card .nm{font-size:17px;font-weight:700}
+.deep-card .st{font-size:13px;color:var(--accent)}
+.deep-card .st.wait{color:var(--muted)}
+.deep-card .arrow{margin-left:auto;color:var(--accent);font-size:24px;flex:0 0 auto}
+.deep-card:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ── Manage ── */
+#manageView{display:none}
+.card{background:var(--surface2);border:1px solid var(--chip);border-radius:18px;padding:16px;margin:14px;box-shadow:0 4px 12px #0006}
+.card h2{margin:0 0 4px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:13px}
+.card input{width:100%;background:var(--bg);border:1px solid var(--chip);border-radius:14px;color:var(--text);padding:13px 14px;font-size:15px;margin-top:12px}
+.card input:focus{border-color:var(--accent)}
+.pin-input{text-align:center;font-size:26px!important;font-weight:800;letter-spacing:.35em}
+.btn-row{display:flex;gap:8px;margin-top:12px}
+.btn{flex:1;border:0;border-radius:50px;padding:13px 10px;font-size:14px;font-weight:700;cursor:pointer;background:var(--chip);color:var(--text)}
+.btn.primary{background:var(--accent-dark);color:#fff}
+.btn.danger{background:#8E2321;color:#fff}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.pin-show{display:none;text-align:center;margin-top:12px;font-size:15px;color:var(--accent)}
+.pin-show b{font-size:28px;letter-spacing:.3em}
+.editor-card{background:var(--surface2);border:1px solid var(--chip);border-radius:18px;padding:14px;margin:0 14px 12px}
+.editor-row{display:flex;gap:10px;align-items:flex-start}
+.editor-card .av{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;flex:0 0 auto}
+.editor-fields{flex:1;min-width:0}
+.editor-fields input{width:100%;background:var(--bg);border:1px solid var(--chip);border-radius:12px;color:var(--text);padding:11px 12px;font-size:14px;margin-bottom:8px}
+.editor-actions{display:flex;gap:8px;margin-top:4px}
+.editor-actions .btn{padding:10px 6px;font-size:13px}
+.small-note{color:var(--muted);font-size:12px;line-height:1.6;margin:0 18px 14px}
+
+/* ── Bottom nav ── */
+.bottom-nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--chip);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:50}
+.bottom-nav button{flex:1;background:transparent;border:0;color:var(--muted);font-size:12px;cursor:pointer;padding:5px 2px;border-radius:12px}
+.bottom-nav button .ic{display:block;font-size:22px;margin-bottom:1px}
+.bottom-nav button.active{color:var(--accent)}
+.bottom-nav button:focus-visible{outline:3px solid var(--accent)}
+
+/* ── Toast / update ── */
+#toast{position:fixed;left:16px;right:16px;bottom:104px;background:#26313F;border:1px solid var(--accent);color:var(--text);border-radius:16px;padding:14px 16px;font-size:14px;display:none;z-index:99;box-shadow:0 8px 24px #000c}
+#toast button{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:8px 16px;font-weight:700;margin-left:10px;cursor:pointer}
+#status{margin:0 18px 6px;color:var(--accent);font-size:13px;min-height:18px}
+@media (min-width:1100px){ .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} .tile .letter{font-size:58px} }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HOME ══════════ -->
+<div id="homeView">
+  <header class="hero">
+    <div class="hero-top">
+      <div class="play-badge">▶</div>
+      <div>
+        <h1>DILAVAR MOVIES</h1>
+        <div class="sub">Movies · Shows · Sports — all your sites in one deck</div>
+      </div>
+      <button class="icon-btn" id="btnGear" title="Manage sites &amp; settings (⚙)">⚙</button>
+    </div>
+  </header>
+
+  <div class="search-zone">
+    <div class="search-pill">
+      <span class="mag">🔍</span>
+      <input id="etSearch" type="search" placeholder="Search movies, shows…" autocomplete="off">
+      <button class="clear-btn" id="btnClear" title="Clear">✕</button>
+    </div>
+    <div class="segment">
+      <button id="modeFilter" class="active">Filter my sites</button>
+      <button id="modeDeep">🔎 Deep Search</button>
+    </div>
+    <div class="hint" id="searchHint">Filter: type to narrow your site tiles instantly</div>
+  </div>
+
+  <div id="status"></div>
+  <div class="section-title" id="resultsTitle">Your Sites</div>
+
+  <div class="grid" id="tiles"></div>
+  <div class="empty" id="empty">No matching sites.<br>Try Deep Search to look inside every site.</div>
+  <div class="deep-list" id="deepList"></div>
+
+  <p class="small-note">💡 Deep Search finds the same movie on every site at once. Tap a result to open it there.<br>
+  📺 TV: use your remote / arrow keys to move · OK (Enter) opens · this web version + the APK share the same sync PIN.</p>
+</div>
+
+<!-- ══════════ MANAGE ══════════ -->
+<div id="manageView">
+  <header class="hero">
+    <div class="hero-top">
+      <button class="icon-btn" id="btnBack" style="margin:0;background:var(--chip)" title="Back home">←</button>
+      <div>
+        <h1 style="font-size:22px">Manage Sites</h1>
+        <div class="sub" id="countSub">Your streaming deck</div>
+      </div>
+      <button class="icon-btn" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2>☁ Cloud Sync — 4-digit PIN</h2>
+    <p>Create a PIN once, enter the same PIN on phone / TV / PC — sites stay in sync everywhere.</p>
+    <input id="pinInput" class="pin-input" inputmode="numeric" maxlength="4" placeholder="····">
+    <div class="pin-show" id="pinShow">Your PIN<br><b id="pinBig"></b></div>
+    <div class="btn-row">
+      <button class="btn primary" id="btnCreatePin">✨ Create PIN</button>
+      <button class="btn" id="btnPull">↓ Pull</button>
+      <button class="btn" id="btnPush">↑ Push</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>＋ Add a site</h2>
+    <p>Deep-search pattern is optional (auto-detected when you deep-search).</p>
+    <input id="newName" placeholder="Site name — e.g. NetMirror">
+    <input id="newUrl" placeholder="Website URL — https:// added automatically" inputmode="url">
+    <input id="newTpl" placeholder="Deep-search pattern (optional) — e.g. https://site.com/search?q={q}">
+    <div class="btn-row"><button class="btn primary" id="btnAddSite">Add site</button></div>
+  </div>
+
+  <div class="section-title" style="margin-left:18px">Your sites <span id="listCount" style="color:var(--muted);font-size:13px;font-weight:400"></span></div>
+  <div id="editorList"></div>
+
+  <div class="card">
+    <h2>💾 Sync these edits</h2>
+    <p>Edits above are saved on this device instantly. Use <b>↑ Push</b> (PIN card) to publish them to your phone &amp; TV.</p>
+    <div class="btn-row">
+      <button class="btn primary" id="btnSaveLocal">Save on this device</button>
+      <button class="btn" id="btnReset">↺ Reset samples</button>
+    </div>
+  </div>
+
+  <p class="small-note">📱 <b>Install this web app:</b> Chrome menu (⋮) → “Install app / Add to Home screen”.<br>
+  🔄 <b>Updates are instant:</b> reopen the installed web app — it always shows the newest version, no reinstalling.<br>
+  🎬 The APK adds in-page ad/pop-up blocking + fullscreen video + TV mouse cursor.</p>
+</div>
+
+<!-- ══════════ BOTTOM NAV ══════════ -->
+<nav class="bottom-nav">
+  <button id="navSearch"><span class="ic">🔍</span>Search</button>
+  <button id="navHome" class="active"><span class="ic">🏠</span>Home</button>
+  <button id="navDeep"><span class="ic">🎬</span>Deep</button>
+  <button id="navManage"><span class="ic">⚙️</span>Manage</button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ───────── Config ───────── */
+const DIRECTORY_ID = "ff808181a2289a8e01a255593f5d5bf8"; /* shared PIN directory */
+const BASE = "https://api.restful-api.dev/objects";
+const SAMPLES = [
+  {name:"Wikipedia",   url:"https://www.wikipedia.org", searchTemplate:"https://en.wikipedia.org/w/index.php?search={q}"},
+  {name:"YouTube",     url:"https://www.youtube.com",   searchTemplate:"https://www.youtube.com/results?search_query={q}"},
+  {name:"Example.org", url:"https://example.org",       searchTemplate:""}
+];
+const PALETTE = [
+  ["#1F6FEB","#0A2540"],["#7C4DFF","#311B92"],["#E53935","#7A1B1B"],["#00BFA5","#004D40"],
+  ["#FFB300","#5D4037"],["#2979FF","#1A237E"],["#F50057","#880E4F"],["#64DD17","#1B5E20"]
+];
+
+/* ───────── State ───────── */
+const $ = id => document.getElementById(id);
+let mode = "filter";
+let sites = loadLocal();
+let editor = [];
+let editorLoadedFromCloud = false;
+
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem("dm_sites");
+    if(raw){ const a = JSON.parse(raw); if(Array.isArray(a)) return a.map(normalizeSite); }
+  }catch(e){}
+  return SAMPLES.map(s=>({...s}));
+}
+function saveLocal(){ try{ localStorage.setItem("dm_sites", JSON.stringify(sites)); }catch(e){} }
+function normalizeSite(s){
+  return { id: s.id||0, name:String(s.name||"Untitled"), url:normalizeUrl(String(s.url||"")), searchTemplate:String(s.searchTemplate||"") };
+}
+function normalizeUrl(u){
+  u = (u||"").trim();
+  return /^https?:\/\//i.test(u) ? u : "https://"+u;
+}
+function hostOf(u){ try{ return new URL(normalizeUrl(u)).hostname; }catch(e){ return u; } }
+function letterOf(name){ return (String(name||"").trim().charAt(0)||"▶").toUpperCase(); }
+function grad(i){ const c = PALETTE[i % PALETTE.length]; return `linear-gradient(135deg,${c[0]},${c[1]})`; }
+function setStatus(t){ $("status").textContent = t||""; }
+
+/* ───────── Rendering: tiles ───────── */
+function renderTiles(){
+  const q = $("etSearch").value.trim().toLowerCase();
+  const list = !q ? sites : sites.filter(s => s.name.toLowerCase().includes(q) || s.url.toLowerCase().includes(q));
+  const box = $("tiles");
+  box.innerHTML = "";
+  list.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "tile"; b.type = "button"; b.dataset.open = "1";
+    b.style.background = grad(i);
+    b.innerHTML = `<span class="letter">${escapeHtml(letterOf(s.name))}</span>
+      <span class="scrim"><span class="n">${escapeHtml(s.name)}</span><br><span class="h">${escapeHtml(hostOf(s.url))}</span></span>`;
+    b.setAttribute("aria-label", "Open " + s.name);
+    b.onclick = () => window.open(normalizeUrl(s.url), "_blank", "noopener");
+    box.appendChild(b);
+  });
+  $("empty").style.display = (list.length===0 && q) ? "block" : "none";
+  if(mode === "filter") $("resultsTitle").textContent = q ? `Matching sites (${list.length})` : "Your Sites";
+  $("countSub").textContent = sites.length + " site(s) in your deck";
+  $("listCount").textContent = sites.length ? `(${sites.length})` : "";
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ───────── Search modes ───────── */
+function setMode(m){
+  mode = m;
+  $("modeFilter").classList.toggle("active", m==="filter");
+  $("modeDeep").classList.toggle("active", m==="deep");
+  $("navDeep").classList.toggle("active", m==="deep");
+  $("searchHint").textContent = m==="deep"
+    ? "Deep Search: type a movie name, press Search — opens that title on every site"
+    : "Filter: type to narrow your site tiles instantly";
+  if(m==="filter") exitDeep();
+}
+function exitDeep(){
+  $("deepList").style.display = "none";
+  $("tiles").style.display = "";
+  renderTiles();
+}
+$("etSearch").addEventListener("input", () => {
+  const has = $("etSearch").value.length>0;
+  $("btnClear").style.display = has ? "block" : "none";
+  if(mode==="filter") renderTiles();
+  else if(!has) exitDeep();
+});
+$("etSearch").addEventListener("keydown", e => {
+  if(e.key === "Enter"){ e.preventDefault();
+    if(mode==="deep") runDeep($("etSearch").value); else $("etSearch").blur();
+  }
+});
+$("btnClear").onclick = () => { $("etSearch").value=""; $("btnClear").style.display="none"; if(mode==="deep") exitDeep(); else renderTiles(); $("etSearch").focus(); };
+$("modeFilter").onclick = () => setMode("filter");
+$("modeDeep").onclick = () => setMode("deep");
+
+/* ───────── Deep search ───────── */
+function applyTpl(tpl, base, qEnc){
+  let t = String(tpl||"").trim();
+  try{ if(!/^https?:\/\//i.test(t)) t = new URL(t, normalizeUrl(base)).href; }catch(e){}
+  if(t.includes("{q}")) return t.split("{q}").join(qEnc);
+  if(t.includes("{query}")) return t.split("{query}").join(qEnc);
+  if(t.includes("{s}")) return t.split("{s}").join(qEnc);
+  if(/[?&=$]$/.test(t) || /[?&=]$/.test(t)) return t+qEnc;
+  if(t.includes("?")) return t+"&q="+qEnc;
+  return t+"?q="+qEnc;
+}
+async function discoverTemplate(site){
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), 4000);
+  try{
+    const res = await fetch(normalizeUrl(site.url), {signal: ctrl.signal, redirect:"follow"});
+    clearTimeout(timer);
+    if(!res.ok) return null;
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html.slice(0,400000), "text/html");
+    const PRIORITY = ["s","q","query","search","keyword","k","wd","text","title","name"];
+    let best = null, bestPri = 1e9;
+    doc.querySelectorAll("form").forEach(form => {
+      const action = form.getAttribute("action") || "";
+      form.querySelectorAll("input").forEach(inp => {
+        const name = inp.getAttribute("name"); if(!name) return;
+        const type = (inp.getAttribute("type")||"text").toLowerCase();
+        if(["hidden","submit","button","checkbox","radio"].includes(type)) return;
+        const idx = PRIORITY.indexOf(name.toLowerCase());
+        let pri = 1e9;
+        if(type==="search" && idx>=0) pri = idx;
+        else if(type==="search") pri = 20;
+        else if(idx>=0) pri = 30+idx;
+        if(pri < bestPri){
+          let abs;
+          try{ abs = new URL(action || normalizeUrl(site.url), normalizeUrl(site.url)).href.split("#")[0]; }catch(e){ return; }
+          best = abs.includes("?") ? abs + "&" + name + "={q}" : abs + "?" + name + "={q}";
+          if(abs.includes(name+"=")) best = abs.replace(new RegExp("([?&]"+name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"=)[^&]*"), "$1{q}");
+          bestPri = pri;
+        }
+      });
+    });
+    return best;
+  }catch(e){ clearTimeout(timer); return null; }
+}
+async function resolveDeepUrl(site, query){
+  const qEnc = encodeURIComponent(query.trim());
+  const manual = (site.searchTemplate||"").trim();
+  if(manual) return applyTpl(manual, site.url, qEnc);
+  const tpl = await discoverTemplate(site);
+  if(tpl) return applyTpl(tpl, site.url, qEnc);
+  return "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
+}
+async function runDeep(raw){
+  const query = (raw||"").trim();
+  if(!query){ setStatus("Type a movie or show name first."); return; }
+  if(!sites.length){ setStatus("Add some sites first (⚙ Manage)."); return; }
+  $("etSearch").blur();
+  $("tiles").style.display = "none";
+  $("empty").style.display = "none";
+  const list = $("deepList");
+  list.style.display = "flex";
+  list.innerHTML = "";
+  $("resultsTitle").textContent = `Deep search for “${query}” — finding it on ${sites.length} site(s)…`;
+  let ready = 0;
+  sites.forEach((site, i) => {
+    const card = document.createElement("button");
+    card.className = "deep-card"; card.type = "button"; card.dataset.open = "1";
+    card.innerHTML = `<span class="av" style="background:${grad(i)}">${escapeHtml(letterOf(site.name))}</span>
+      <span><span class="nm">${escapeHtml(site.name)}</span><br><span class="st wait">Finding search on ${escapeHtml(hostOf(site.url))}…</span></span>
+      <span class="arrow">›</span>`;
+    let url = null;
+    card.onclick = () => {
+      if(!url){ setStatus("Still finding search on "+site.name+"…"); return; }
+      window.open(url, "_blank", "noopener");
+    };
+    list.appendChild(card);
+    const stEl = card.querySelector(".st");
+    resolveDeepUrl(site, query).then(u => {
+      url = u;
+      stEl.textContent = "Tap to open results on " + hostOf(site.url) + " →";
+      stEl.classList.remove("wait");
+      ready++;
+      $("resultsTitle").textContent = ready>=sites.length
+        ? `Results for “${query}” — tap a site to open it`
+        : `Deep search for “${query}” — ${ready}/${sites.length} sites ready…`;
+    }).catch(() => {
+      url = "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
+      stEl.textContent = "Tap to open results on " + hostOf(site.url) + " →";
+      stEl.classList.remove("wait");
+    });
+  });
+}
+
+/* ───────── Cloud sync (4-digit PIN, shared directory) ───────── */
+async function apiJson(url, opts){
+  const r = await fetch(url, opts);
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+async function getPins(){
+  const j = await apiJson(BASE+"/"+DIRECTORY_ID);
+  return (j.data && j.data.pins) || {};
+}
+async function savePinsMap(pins){
+  await apiJson(BASE+"/"+DIRECTORY_ID, {method:"PUT", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({name:"dilavar-movies-pins", data:{pins}})});
+}
+async function postSites(arr){
+  const j = await apiJson(BASE, {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({name:"dilavar-movies-sites", data:{sites:arr}})});
+  if(!j.id) throw new Error("Could not create cloud storage");
+  return j.id;
+}
+async function resolvePin(pin){
+  const pins = await getPins();
+  return pins[pin] || null;
+}
+async function createPin(sitesArr){
+  let lastErr = null;
+  for(let attempt=0; attempt<6; attempt++){
+    try{
+      const pins = await getPins();
+      let pin;
+      do{ pin = String(1000 + Math.floor(Math.random()*9000)); }while(pins[pin]);
+      const oid = await postSites(sitesArr);
+      pins[pin] = oid;
+      await savePinsMap(pins);
+      const check = await getPins();
+      if(check[pin] === oid) return {pin, oid};
+      if(!check[pin]){ check[pin] = oid; await savePinsMap(check); return {pin, oid}; }
+    }catch(e){ lastErr = e; }
+  }
+  throw lastErr || new Error("Could not create PIN");
+}
+function currentPin(){ return $("pinInput").value.trim(); }
+function storePin(pin, oid){
+  try{ localStorage.setItem("dm_pin", pin); if(oid) localStorage.setItem("dm_oid", oid); }catch(e){}
+  $("pinInput").value = pin;
+  $("pinShow").style.display = "block";
+  $("pinBig").textContent = pin;
+}
+async function pullByPin(pin){
+  const oid = await resolvePin(pin);
+  if(!oid) throw new Error("PIN not found — create it on another device first");
+  const j = await apiJson(BASE+"/"+oid);
+  const arr = ((j.data && j.data.sites) || []).map(normalizeSite);
+  storePin(pin, oid);
+  return arr;
+}
+async function pushByPin(pin, arr){
+  let oid = null;
+  try{ oid = localStorage.getItem("dm_oid"); }catch(e){}
+  if(!oid || localStorage.getItem("dm_pin") !== pin) oid = await resolvePin(pin);
+  if(!oid) throw new Error("PIN not found — tap Create PIN first");
+  await apiJson(BASE+"/"+oid, {method:"PUT", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({name:"dilavar-movies-sites", data:{sites:arr}})});
+  storePin(pin, oid);
+}
+
+/* ───────── Manage view ───────── */
+function showView(v){
+  const home = v==="home";
+  $("homeView").style.display = home ? "" : "none";
+  $("manageView").style.display = home ? "none" : "";
+  $("navHome").classList.toggle("active", home);
+  $("navManage").classList.toggle("active", !home);
+  if(!home){ editor = sites.map(s=>({...s})); renderEditor(); }
+  window.scrollTo(0,0);
+}
+function collectEditor(){
+  document.querySelectorAll(".editor-card").forEach(card => {
+    const i = Number(card.dataset.i);
+    if(!editor[i]) return;
+    editor[i].name = card.querySelector(".f-name").value;
+    editor[i].url = card.querySelector(".f-url").value;
+    editor[i].searchTemplate = card.querySelector(".f-tpl").value;
+  });
+  editor = editor.map(normalizeSite).filter(s => s.name.trim() || s.url.trim());
+}
+function renderEditor(){
+  const box = $("editorList");
+  box.innerHTML = "";
+  editor.forEach((s, i) => {
+    const card = document.createElement("div");
+    card.className = "editor-card"; card.dataset.i = i;
+    card.innerHTML = `
+      <div class="editor-row">
+        <span class="av" style="background:${grad(i)}">${escapeHtml(letterOf(s.name))}</span>
+        <div class="editor-fields">
+          <input class="f-name" placeholder="Site name" value="${escapeHtml(s.name)}">
+          <input class="f-url" placeholder="https://…" inputmode="url" value="${escapeHtml(s.url)}">
+          <input class="f-tpl" placeholder="Deep-search pattern (optional) e.g. https://site.com/search?q={q}" value="${escapeHtml(s.searchTemplate||"")}">
+        </div>
+      </div>
+      <div class="editor-actions">
+        <button class="btn" data-act="up">↑ Up</button>
+        <button class="btn" data-act="down">↓ Down</button>
+        <button class="btn primary" data-act="edit">✎ Edit</button>
+        <button class="btn danger" data-act="del">✕ Delete</button>
+      </div>`;
+    card.querySelector('[data-act="up"]').onclick = () => { collectEditor(); if(i>0){ [editor[i-1],editor[i]]=[editor[i],editor[i-1]]; renderEditor(); } };
+    card.querySelector('[data-act="down"]').onclick = () => { collectEditor(); if(i<editor.length-1){ [editor[i+1],editor[i]]=[editor[i],editor[i+1]]; renderEditor(); } };
+    card.querySelector('[data-act="del"]').onclick = () => { collectEditor(); editor.splice(i,1); applyEditorLocal(); renderEditor(); };
+    card.querySelector('[data-act="edit"]').onclick = () => { card.querySelector(".f-name").focus(); };
+    box.appendChild(card);
+  });
+  $("countSub").textContent = editor.length + " site(s) in your deck";
+  $("listCount").textContent = editor.length ? `(${editor.length})` : "";
+}
+function applyEditorLocal(){
+  collectEditor();
+  sites = editor.map(s=>({...s}));
+  saveLocal(); renderTiles();
+}
+$("btnAddSite").onclick = () => {
+  applyEditorLocal();
+  const name = $("newName").value.trim();
+  const url = $("newUrl").value.trim();
+  if(!name || !url){ setStatus("Enter a site name and URL."); return; }
+  sites.push(normalizeSite({name, url, searchTemplate: $("newTpl").value}));
+  editor = sites.map(s=>({...s}));
+  saveLocal(); renderTiles(); renderEditor();
+  $("newName").value=""; $("newUrl").value=""; $("newTpl").value="";
+  setStatus("Site added ✓ (tap ↑ Push in Cloud Sync to share it)");
+};
+$("btnSaveLocal").onclick = () => { applyEditorLocal(); setStatus("Saved on this device ✓"); };
+$("btnReset").onclick = () => { editor = SAMPLES.map(s=>({...s})); applyEditorLocal(); renderEditor(); setStatus("Reset to sample sites."); };
+
+$("btnCreatePin").onclick = async () => {
+  try{
+    collectEditor();
+    $("btnCreatePin").disabled = true;
+    const {pin, oid} = await createPin(editor.map(normalizeSite));
+    storePin(pin, oid);
+    applyEditorLocal();
+    setStatus("PIN created: "+pin+" — enter this PIN on your other devices, then Pull there.");
+  }catch(e){ setStatus("Create failed: "+e.message); }
+  $("btnCreatePin").disabled = false;
+};
+$("btnPull").onclick = async () => {
+  const pin = currentPin();
+  if(!/^\d{4}$/.test(pin)){ setStatus("Enter the 4-digit PIN first."); return; }
+  try{
+    setStatus("Pulling…");
+    const arr = await pullByPin(pin);
+    editor = arr.map(s=>({...s}));
+    sites = arr.map(s=>({...s}));
+    saveLocal(); renderTiles(); renderEditor();
+    setStatus(`Pulled ${arr.length} site(s) ✓`);
+  }catch(e){ setStatus("Pull failed: "+e.message); }
+};
+$("btnPush").onclick = async () => {
+  const pin = currentPin();
+  if(!/^\d{4}$/.test(pin)){ setStatus("Enter or create a PIN first."); return; }
+  try{
+    collectEditor();
+    setStatus("Pushing…");
+    await pushByPin(pin, editor.map(normalizeSite));
+    applyEditorLocal();
+    setStatus("Pushed to cloud ✓ — your other devices can Pull with PIN "+pin);
+  }catch(e){ setStatus("Push failed: "+e.message); }
+};
+
+/* ───────── Navigation ───────── */
+function goHomeView(){ showView("home"); }
+$("btnGear").onclick = () => showView("manage");
+$("btnBack").onclick = () => showView("home");
+$("navSearch").onclick = () => { goHomeView(); window.scrollTo(0,0); setTimeout(()=>$("etSearch").focus(),60); };
+$("navHome").onclick = () => { goHomeView(); setMode("filter"); $("etSearch").value=""; $("btnClear").style.display="none"; renderTiles(); };
+$("navDeep").onclick = () => { goHomeView(); setMode("deep"); setTimeout(()=>$("etSearch").focus(),60); };
+$("navManage").onclick = () => showView("manage");
+
+/* ───────── D-Pad / arrow-key spatial navigation (TV browsers) ───────── */
+document.addEventListener("keydown", e => {
+  const el = document.activeElement;
+  if((e.key==="Enter" || e.key===" ") && el && el.dataset && el.dataset.open){
+    e.preventDefault(); el.click(); return;
+  }
+  if(!e.key.startsWith("Arrow")) return;
+  const tag = (el && el.tagName) || "";
+  if((tag==="INPUT" || tag==="TEXTAREA") && (e.key==="ArrowLeft" || e.key==="ArrowRight")) return;
+  const els = Array.from(document.querySelectorAll("button, input, [tabindex='0']"))
+    .filter(x => x.offsetParent !== null && !x.disabled && x.getClientRects().length);
+  if(!els.length) return;
+  if(!el || el===document.body){ els[0].focus(); e.preventDefault(); return; }
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  let best=null, bestScore=Infinity;
+  els.forEach(x => {
+    if(x===el) return;
+    const q = x.getBoundingClientRect();
+    const qx = q.left + q.width/2, qy = q.top + q.height/2;
+    const dx = qx-cx, dy = qy-cy;
+    let primary, perp;
+    if(e.key==="ArrowRight"){ if(dx<=4) return; primary=dx; perp=Math.abs(dy); }
+    else if(e.key==="ArrowLeft"){ if(dx>=-4) return; primary=-dx; perp=Math.abs(dy); }
+    else if(e.key==="ArrowDown"){ if(dy<=4) return; primary=dy; perp=Math.abs(dx); }
+    else { if(dy>=-4) return; primary=-dy; perp=Math.abs(dx); }
+    const score = primary*10 + perp;
+    if(score<bestScore){ bestScore=score; best=x; }
+  });
+  if(best){ e.preventDefault(); best.focus(); best.scrollIntoView({block:"nearest"}); }
+});
+
+/* ───────── PWA: service worker + install + updates ───────── */
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    reg.addEventListener("updatefound", () => {
+      const nw = reg.installing; if(!nw) return;
+      nw.addEventListener("statechange", () => {
+        if(nw.state==="installed" && navigator.serviceWorker.controller){
+          const t = $("toast");
+          t.innerHTML = "✨ New version downloaded. <button id='toastReload'>Reload</button>";
+          t.style.display = "block";
+          $("toastReload").onclick = () => location.reload();
+        }
+      });
+    });
+  }).catch(()=>{});
+}
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); deferredInstall = e;
+  const t = $("toast");
+  t.innerHTML = "📱 Install Dilavar Movies on this device? <button id='toastInstall'>Install</button>";
+  t.style.display = "block";
+  $("toastInstall").onclick = async () => {
+    t.style.display="none";
+    if(deferredInstall){ deferredInstall.prompt(); deferredInstall=null; }
+  };
+});
+
+/* ───────── Init ───────── */
+(function init(){
+  try{
+    const pin = localStorage.getItem("dm_pin");
+    const oid = localStorage.getItem("dm_oid");
+    if(pin){ $("pinInput").value = pin; $("pinShow").style.display="block"; $("pinBig").textContent=pin; }
+    if(pin && oid){
+      pullByPin(pin).then(arr => {
+        sites = arr.map(s=>({...s})); saveLocal(); renderTiles();
+        setStatus("Synced "+arr.length+" site(s) from cloud ✓");
+      }).catch(()=>{});
+    }
+  }catch(e){}
+  renderTiles();
+})();
+</script>
+</body>
+</html>
