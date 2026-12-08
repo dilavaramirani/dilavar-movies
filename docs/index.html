@@ -163,6 +163,16 @@ button{font-family:inherit}
   <div class="empty" id="empty">No sites yet.<br>Add your sites in ⚙ Manage.</div>
   <div class="deep-list" id="deepList"></div>
 
+  <div id="deepEmpty" class="card" style="display:none">
+    <h2>🔍 No matches found</h2>
+    <p id="deepEmptyText"></p>
+    <div class="btn-row">
+      <button class="btn primary" id="btnDeepGoogle" type="button">Search on Google ↗</button>
+      <button class="btn" id="btnDeepBack" type="button">← All sites</button>
+    </div>
+  </div>
+  <div id="deepNoMatch" style="display:none;color:var(--muted);font-size:13px;margin:10px 18px 0"></div>
+
   <p class="small-note">💡 Deep Search finds the same movie on every site at once. Tap a result to open it there.<br>
   📺 TV: use your remote / arrow keys to move · OK (Enter) opens · sites auto-sync everywhere — no PIN needed.</p>
 </div>
@@ -451,6 +461,8 @@ function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;",
 function exitDeep(){
   deepActive = false;
   $("deepList").style.display = "none";
+  const de = $("deepEmpty"); if(de) de.style.display = "none";
+  const dn = $("deepNoMatch"); if(dn) dn.style.display = "none";
   $("tiles").style.display = "";
   $("resultsTitle").textContent = "Your Sites";
   renderTiles();
@@ -519,47 +531,140 @@ async function resolveDeepUrl(site, query){
   if(tpl) return applyTpl(tpl, site.url, qEnc);
   return "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
 }
+const NO_RESULT_PHRASES = ["0 matches","0 results","no results found","no results for","no match found","no matches found","could not find anything","could not find any","nothing found","no movies found","no titles found","no items found","try shorter keywords","no media found","no videos found"];
+let currentDeepQuery = "";
+async function fetchViaProxy(url){
+  const proxies = [
+    u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
+    u => "https://corsproxy.io/?url=" + encodeURIComponent(u)
+  ];
+  let lastErr = null;
+  for(const make of proxies){
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 9000);
+    try{
+      const r = await fetch(make(url), {signal: ctrl.signal});
+      clearTimeout(t);
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      const text = await r.text();
+      return text.slice(0, 500000);
+    }catch(e){ clearTimeout(t); lastErr = e; }
+  }
+  throw lastErr || new Error("fetch failed");
+}
+function classifySearchHtml(html, query){
+  try{
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const fullText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
+    doc.querySelectorAll("form,input,textarea,select,header,nav,footer,title,script,style").forEach(el => el.remove());
+    const mainText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
+    for(const p of NO_RESULT_PHRASES){ if(fullText.includes(p)) return "none"; }
+    if(/\b0\s+(matches|results|movies|titles|items|videos)\b/.test(fullText)) return "none";
+    const q = query.trim().toLowerCase();
+    if(q && mainText.includes(q)) return "found";
+    return "unknown";
+  }catch(e){ return "unknown"; }
+}
+function renderDeepResults(items, query, doneCount, total){
+  const order = {found:0, checking:1, unknown:2, none:3};
+  const sorted = [...items].sort((a,b) => order[a.status] - order[b.status]);
+  const list = $("deepList");
+  list.innerHTML = "";
+  let shown = 0;
+  sorted.forEach(item => {
+    if(item.status === "none") return;
+    shown++;
+    const idx = Math.max(0, sites.indexOf(item.site));
+    const card = document.createElement("button");
+    card.className = "deep-card"; card.type = "button"; card.dataset.open = "1";
+    const stTxt = item.status === "checking"
+      ? "Checking " + hostOf(item.site.url) + "…"
+      : item.status === "found"
+        ? "✓ Found on " + hostOf(item.site.url) + " — tap to open →"
+        : "Couldn't check " + hostOf(item.site.url) + " — tap to try anyway →";
+    card.innerHTML = `<span class="av" style="background:${grad(idx)}">${escapeHtml(letterOf(item.site.name))}</span>
+      <span><span class="nm">${escapeHtml(item.site.name)}</span><br><span class="st${item.status==="checking" ? " wait" : ""}">${escapeHtml(stTxt)}</span></span>
+      <span class="arrow">›</span>`;
+    card.onclick = () => {
+      if(item.status === "checking" || !item.url){ setStatus("Still checking " + item.site.name + "…"); return; }
+      openHere(item.url);
+    };
+    list.appendChild(card);
+  });
+  const done = doneCount >= total;
+  const foundN = items.filter(i => i.status === "found").length;
+  const unkN = items.filter(i => i.status === "unknown").length;
+  const noneNames = items.filter(i => i.status === "none").map(i => i.site.name);
+  const noMatchEl = $("deepNoMatch");
+  if(done && noneNames.length){
+    noMatchEl.style.display = "block";
+    noMatchEl.textContent = "No match on: " + noneNames.join(" · ");
+  } else {
+    noMatchEl.style.display = "none";
+  }
+  const emptyEl = $("deepEmpty");
+  if(done && foundN === 0 && unkN === 0){
+    emptyEl.style.display = "block";
+    $("deepEmptyText").textContent = "“" + query + "” wasn't found on any of your " + total + " site(s). Check the spelling, or try a shorter keyword.";
+    $("resultsTitle").textContent = "No matches for “" + query + "”";
+  } else {
+    emptyEl.style.display = "none";
+    $("resultsTitle").textContent = done
+      ? (foundN > 0 ? "✓ Found on " + foundN + " site(s) — tap to open" : "No confirmed matches — tap a site to try anyway")
+      : "Deep search for “" + query + "” — checking… " + doneCount + "/" + total;
+  }
+  list.style.display = shown > 0 ? "flex" : "none";
+  if(done && shown > 0){
+    const first = list.querySelector(".deep-card");
+    if(first && (!document.activeElement || document.activeElement === document.body)){
+      try{ first.focus({preventScroll:true}); }catch(e){}
+    }
+  }
+}
 async function runDeep(raw){
   const query = (raw||"").trim();
   if(!query){ setStatus("Type a movie or show name first."); return; }
   if(!sites.length){ setStatus("Add some sites first (⚙ Manage)."); return; }
+  currentDeepQuery = query;
   $("etSearch").blur();
   deepActive = true;
   $("tiles").style.display = "none";
   $("empty").style.display = "none";
+  $("deepEmpty").style.display = "none";
+  $("deepNoMatch").style.display = "none";
   const list = $("deepList");
   list.style.display = "flex";
   list.innerHTML = "";
-  $("resultsTitle").textContent = `Deep search for “${query}” — finding it on ${sites.length} site(s)…`;
-  let ready = 0;
-  sites.forEach((site, i) => {
-    const card = document.createElement("button");
-    card.className = "deep-card"; card.type = "button"; card.dataset.open = "1";
-    card.innerHTML = `<span class="av" style="background:${grad(i)}">${escapeHtml(letterOf(site.name))}</span>
-      <span><span class="nm">${escapeHtml(site.name)}</span><br><span class="st wait">Finding search on ${escapeHtml(hostOf(site.url))}…</span></span>
-      <span class="arrow">›</span>`;
-    let url = null;
-    card.onclick = () => {
-      if(!url){ setStatus("Still finding search on "+site.name+"…"); return; }
-      openHere(url);
-    };
-    list.appendChild(card);
-    const stEl = card.querySelector(".st");
-    resolveDeepUrl(site, query).then(u => {
-      url = u;
-      stEl.textContent = "Tap to open results here on " + hostOf(site.url) + " →";
-      stEl.classList.remove("wait");
-      ready++;
-      $("resultsTitle").textContent = ready>=sites.length
-        ? `Results for “${query}” — tap a site to open it`
-        : `Deep search for “${query}” — ${ready}/${sites.length} sites ready…`;
-    }).catch(() => {
-      url = "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
-      stEl.textContent = "Tap to open results here on " + hostOf(site.url) + " →";
-      stEl.classList.remove("wait");
-    });
-  });
+  $("resultsTitle").textContent = "Deep search for “" + query + "” — checking " + sites.length + " site(s)…";
+  const items = sites.map(site => ({site, url:null, status:"checking"}));
+  let doneCount = 0;
+  renderDeepResults(items, query, 0, items.length);
+  await Promise.all(items.map(async item => {
+    const site = item.site;
+    try{
+      const url = await resolveDeepUrl(site, query);
+      item.url = url;
+      const isGoogleFallback = /^https:\/\/www\.google\.com\/search/.test(url) && !(site.searchTemplate||"").trim();
+      if(isGoogleFallback){
+        item.status = "unknown";
+      } else {
+        try{
+          const html = await fetchViaProxy(url);
+          item.status = classifySearchHtml(html, query);
+        }catch(e){ item.status = "unknown"; }
+      }
+    }catch(e){
+      item.url = "https://www.google.com/search?q=" + encodeURIComponent("site:"+hostOf(site.url)+" "+query);
+      item.status = "unknown";
+    }
+    doneCount++;
+    renderDeepResults(items, query, doneCount, items.length);
+  }));
 }
+$("btnDeepGoogle").onclick = () => {
+  if(currentDeepQuery) openHere("https://www.google.com/search?q=" + encodeURIComponent(currentDeepQuery));
+};
+$("btnDeepBack").onclick = () => exitDeep();
 
 /* ───────── Global auto-sync (one list everywhere, no PIN) ───────── */
 const GLOBAL_URL = "https://mantledb.sh/v2/dilavarmovies-p7x9q2/sites";
