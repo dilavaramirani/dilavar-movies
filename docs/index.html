@@ -614,15 +614,13 @@ function classifyGoogleFallback(html, site){
 function classifySearchHtml(html, query){
   try{
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const fullText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
-    for(const p of NO_RESULT_PHRASES){ if(fullText.includes(p)) return "none"; }
-    if(/\b0\s+(matches|results|movies|titles|items|videos)\b/.test(fullText)) return "none";
     const q = query.trim().toLowerCase();
-    /* Result links remaining after stripping chrome (form/header/nav/footer/title) */
     const scriptText = Array.from(doc.querySelectorAll("script")).map(s => s.textContent || "").join(" ").toLowerCase();
-    doc.querySelectorAll("form,input,textarea,select,header,nav,footer,title,script,style").forEach(el => el.remove());
+    doc.querySelectorAll("form,input,textarea,select,header,nav,footer,title,script,style,template").forEach(el => el.remove());
     const mainText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
-    if(q && mainText.includes(q)) return "found";
+    /* 1) Strong zero-count in the visible results area is definitive. */
+    if(/\b0\s+(matches|results|movies|titles|items|videos)\b/.test(mainText)) return "none";
+    /* 2) Found signals (result anchors / script-embedded catalogue data). */
     const resultLinks = Array.from(doc.querySelectorAll("a[href]")).filter(a => {
       const href = (a.getAttribute("href") || "").toLowerCase();
       const txt = (a.textContent || "").toLowerCase();
@@ -630,6 +628,10 @@ function classifySearchHtml(html, query){
     });
     if(resultLinks.length >= 1 && q && (mainText.includes(q) || scriptText.includes(q))) return "found";
     if(q && scriptText.includes(q) && /(poster|thumbnail|\/title\/|\/watch\/|\/movie\/)/.test(scriptText)) return "found";
+    /* 3) Weak no-result phrases (only now — they may be empty-state templates). */
+    for(const p of NO_RESULT_PHRASES){ if(mainText.includes(p)) return "none"; }
+    /* 4) Query present in visible results text. */
+    if(q && mainText.includes(q)) return "found";
     return "unknown";
   }catch(e){ return "unknown"; }
 }
