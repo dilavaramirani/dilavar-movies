@@ -310,9 +310,13 @@ let viewerTimers = [];
 function clearViewerTimers(){ viewerTimers.forEach(clearTimeout); viewerTimers = []; }
 function scheduleViewerChecks(){
   clearViewerTimers();
-  viewerTimers.push(setTimeout(() => checkViewerBlocked(false), 900));
-  viewerTimers.push(setTimeout(() => checkViewerBlocked(true), 2500));
-  viewerTimers.push(setTimeout(() => checkViewerBlocked(true), 4500));
+  /* Definite signals only (readable about:blank / chrome-error).
+     We deliberately do NOT guess from child-frame counts: slow single-page
+     sites (e.g. vidbox) have zero child frames while loading fine, and
+     guessing used to cover working sites with the blocked screen.
+     Truly refused sites still show Chrome's own message + our hint bar. */
+  viewerTimers.push(setTimeout(() => checkViewerBlocked(), 1200));
+  viewerTimers.push(setTimeout(() => checkViewerBlocked(), 3000));
 }
 function openHere(url){
   const host = hostOf(url);
@@ -341,23 +345,13 @@ function openViewer(url){
   scheduleViewerChecks();
   if(!viewerPushed){ history.pushState({dmViewer:1}, ""); viewerPushed = true; }
 }
-function checkViewerBlocked(possibleOnly){
+function checkViewerBlocked(){
   if(!viewerOpen) return;
   const frame = $("viewerFrame");
-  let href = null, threw = false;
-  try{ href = frame.contentWindow.location.href; }catch(e){ threw = true; }
-  if(!threw){
-    if(!href || href === "about:blank" || href.indexOf("chrome-error") === 0){
-      $("viewerBlocked").style.display = "flex";
-    }
-    return;
-  }
-  /* Threw = cross-origin frame. Loaded pages usually have child frames;
-     Chrome's "refused to connect" error page has none. Only flag on later checks. */
-  if(possibleOnly){
-    let len = -1;
-    try{ len = frame.contentWindow.length; }catch(e){}
-    if(len === 0) $("viewerBlocked").style.display = "flex";
+  let href = null;
+  try{ href = frame.contentWindow.location.href; }catch(e){ return; /* cross-origin: readability lost, assume loading. Hint bar covers refusals. */ }
+  if(!href || href === "about:blank" || href.indexOf("chrome-error") === 0){
+    $("viewerBlocked").style.display = "flex";
   }
 }
 function closeViewer(fromPop){
@@ -617,15 +611,18 @@ function setActiveNav(id){
     const el = $(x); if(el) el.classList.toggle("active", x===id);
   });
 }
-function collectEditor(){
-  document.querySelectorAll(".editor-card").forEach(card => {
-    const i = Number(card.dataset.i);
-    if(!editor[i]) return;
-    editor[i].name = card.querySelector(".f-name").value;
-    editor[i].url = card.querySelector(".f-url").value;
-    editor[i].searchTemplate = card.querySelector(".f-tpl").value;
-  });
-  editor = editor.map(normalizeSite).filter(s => s.name.trim() || s.url.trim());
+function readEditorDom(){
+  return Array.from(document.querySelectorAll(".editor-card")).map(card => normalizeSite({
+    name: card.querySelector(".f-name").value,
+    url: card.querySelector(".f-url").value,
+    searchTemplate: card.querySelector(".f-tpl").value
+  }));
+}
+function commitEditor(rows){
+  editor = (rows||[]).map(normalizeSite).filter(s => s.name.trim() || s.url.trim());
+  sites = editor.map(s=>({...s}));
+  saveLocal(); renderTiles();
+  scheduleGlobalPush();
 }
 function renderEditor(){
   const box = $("editorList");
@@ -648,9 +645,9 @@ function renderEditor(){
         <button class="btn primary" data-act="edit">✎ Edit</button>
         <button class="btn danger" data-act="del">✕ Delete</button>
       </div>`;
-    card.querySelector('[data-act="up"]').onclick = () => { collectEditor(); if(i>0){ [editor[i-1],editor[i]]=[editor[i],editor[i-1]]; renderEditor(); } };
-    card.querySelector('[data-act="down"]').onclick = () => { collectEditor(); if(i<editor.length-1){ [editor[i+1],editor[i]]=[editor[i],editor[i+1]]; renderEditor(); } };
-    card.querySelector('[data-act="del"]').onclick = () => { collectEditor(); editor.splice(i,1); applyEditorLocal(); renderEditor(); };
+    card.querySelector('[data-act="up"]').onclick = () => { const rows = readEditorDom(); if(i>0){ [rows[i-1],rows[i]]=[rows[i],rows[i-1]]; commitEditor(rows); renderEditor(); } };
+    card.querySelector('[data-act="down"]').onclick = () => { const rows = readEditorDom(); if(i<rows.length-1){ [rows[i+1],rows[i]]=[rows[i],rows[i+1]]; commitEditor(rows); renderEditor(); } };
+    card.querySelector('[data-act="del"]').onclick = () => { const rows = readEditorDom(); rows.splice(i,1); commitEditor(rows); renderEditor(); setStatus("✓ Site deleted — syncing everywhere…"); };
     card.querySelector('[data-act="edit"]').onclick = () => { card.querySelector(".f-name").focus(); };
     card.querySelectorAll("input").forEach(inp => inp.addEventListener("input", scheduleApplyLocal));
     box.appendChild(card);
@@ -659,10 +656,7 @@ function renderEditor(){
   $("listCount").textContent = editor.length ? `(${editor.length})` : "";
 }
 function applyEditorLocal(){
-  collectEditor();
-  sites = editor.map(s=>({...s}));
-  saveLocal(); renderTiles();
-  scheduleGlobalPush();
+  commitEditor(readEditorDom());
 }
 $("btnAddSite").onclick = () => {
   applyEditorLocal();
