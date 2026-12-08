@@ -102,6 +102,8 @@ button{font-family:inherit}
 #toast{position:fixed;left:16px;right:16px;bottom:104px;background:#26313F;border:1px solid var(--accent);color:var(--text);border-radius:16px;padding:14px 16px;font-size:14px;display:none;z-index:99;box-shadow:0 8px 24px #000c}
 #toast button{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:8px 16px;font-weight:700;margin-left:10px;cursor:pointer}
 #status{margin:0 18px 6px;color:var(--accent);font-size:13px;min-height:18px}
+#manageStatus{margin:12px 18px 0;color:var(--accent);font-size:14px;min-height:20px}
+#saveState{margin-top:10px;font-size:13px;color:var(--muted)}
 .search-go{background:var(--accent-dark);color:#fff;border:0;border-radius:50px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;flex:0 0 auto}
 .search-go:focus-visible{outline:3px solid #fff}
 .tile .open-new{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:15px;cursor:pointer;z-index:2}
@@ -178,6 +180,8 @@ button{font-family:inherit}
     </div>
   </header>
 
+  <div id="manageStatus"></div>
+
   <div class="card">
     <h2>☁ Cloud Sync — 4-digit PIN</h2>
     <p>Create a PIN once, enter the same PIN on phone / TV / PC — sites stay in sync everywhere.</p>
@@ -205,6 +209,7 @@ button{font-family:inherit}
   <div class="card">
     <h2>💾 Sync these edits</h2>
     <p>Edits above are saved on this device instantly. Use <b>↑ Push</b> (PIN card) to publish them to your phone &amp; TV.</p>
+    <div id="saveState">✓ Ready</div>
     <div class="btn-row">
       <button class="btn primary" id="btnSaveLocal">Save on this device</button>
       <button class="btn" id="btnReset">↺ Reset samples</button>
@@ -294,7 +299,21 @@ function normalizeUrl(u){
 function hostOf(u){ try{ return new URL(normalizeUrl(u)).hostname; }catch(e){ return u; } }
 function letterOf(name){ return (String(name||"").trim().charAt(0)||"▶").toUpperCase(); }
 function grad(i){ const c = PALETTE[i % PALETTE.length]; return `linear-gradient(135deg,${c[0]},${c[1]})`; }
-function setStatus(t){ $("status").textContent = t||""; }
+function setStatus(t){
+  const a = $("status"); if(a) a.textContent = t||"";
+  const b = $("manageStatus"); if(b) b.textContent = t||"";
+}
+function nowTime(){ return new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
+function markSaved(){
+  const el = $("saveState"); if(!el) return;
+  el.textContent = "✓ Saved on this device · " + nowTime();
+  el.style.color = "var(--accent)";
+}
+function markDirty(){
+  const el = $("saveState"); if(!el) return;
+  el.textContent = "● Unsaved changes — tap “Save on this device” below";
+  el.style.color = "#FFB300";
+}
 
 /* Open a site INSIDE the app (in-app viewer with our controls still visible).
    Search-engine result pages refuse embedding, so those go same-tab directly.
@@ -647,6 +666,7 @@ function renderEditor(){
     card.querySelector('[data-act="down"]').onclick = () => { collectEditor(); if(i<editor.length-1){ [editor[i+1],editor[i]]=[editor[i],editor[i+1]]; renderEditor(); } };
     card.querySelector('[data-act="del"]').onclick = () => { collectEditor(); editor.splice(i,1); applyEditorLocal(); renderEditor(); };
     card.querySelector('[data-act="edit"]').onclick = () => { card.querySelector(".f-name").focus(); };
+    card.querySelectorAll("input").forEach(inp => inp.addEventListener("input", markDirty));
     box.appendChild(card);
   });
   $("countSub").textContent = editor.length + " site(s) in your deck";
@@ -656,54 +676,73 @@ function applyEditorLocal(){
   collectEditor();
   sites = editor.map(s=>({...s}));
   saveLocal(); renderTiles();
+  markSaved();
 }
 $("btnAddSite").onclick = () => {
   applyEditorLocal();
   const name = $("newName").value.trim();
   const url = $("newUrl").value.trim();
-  if(!name || !url){ setStatus("Enter a site name and URL."); return; }
+  if(!name || !url){ setStatus("⚠ Enter a site name and URL."); return; }
   sites.push(normalizeSite({name, url, searchTemplate: $("newTpl").value}));
   editor = sites.map(s=>({...s}));
-  saveLocal(); renderTiles(); renderEditor();
+  saveLocal(); renderTiles(); renderEditor(); markSaved();
   $("newName").value=""; $("newUrl").value=""; $("newTpl").value="";
-  setStatus("Site added ✓ (tap ↑ Push in Cloud Sync to share it)");
+  setStatus("✓ Site added on this device — tap ↑ Push in Cloud Sync to share it to phone & TV");
+  const cards = document.querySelectorAll(".editor-card");
+  const last = cards[cards.length-1];
+  if(last) setTimeout(() => last.scrollIntoView({behavior:"smooth", block:"center"}), 80);
 };
-$("btnSaveLocal").onclick = () => { applyEditorLocal(); setStatus("Saved on this device ✓"); };
+$("btnSaveLocal").onclick = () => {
+  applyEditorLocal();
+  const btn = $("btnSaveLocal");
+  const old = btn.textContent;
+  btn.textContent = "✓ Saved!";
+  setStatus("✓ Saved on this device · " + nowTime());
+  setTimeout(() => { btn.textContent = old; }, 1800);
+};
 $("btnReset").onclick = () => { editor = SAMPLES.map(s=>({...s})); applyEditorLocal(); renderEditor(); setStatus("Reset to sample sites."); };
 
 $("btnCreatePin").onclick = async () => {
+  const btn = $("btnCreatePin");
   try{
     collectEditor();
-    $("btnCreatePin").disabled = true;
+    btn.disabled = true; btn.textContent = "Creating…";
+    setStatus("Creating your PIN…");
     const {pin, oid} = await createPin(editor.map(normalizeSite));
     storePin(pin, oid);
     applyEditorLocal();
-    setStatus("PIN created: "+pin+" — enter this PIN on your other devices, then Pull there.");
-  }catch(e){ setStatus("Create failed: "+e.message); }
-  $("btnCreatePin").disabled = false;
+    setStatus("✓ PIN created: "+pin+" — enter this PIN on your other devices, then Pull there.");
+  }catch(e){ setStatus("⚠ Create failed: "+e.message); }
+  btn.disabled = false; btn.textContent = "✨ Create PIN";
 };
 $("btnPull").onclick = async () => {
   const pin = currentPin();
-  if(!/^\d{4}$/.test(pin)){ setStatus("Enter the 4-digit PIN first."); return; }
+  if(!/^\d{4}$/.test(pin)){ setStatus("⚠ Enter the 4-digit PIN first."); return; }
+  const btn = $("btnPull");
   try{
-    setStatus("Pulling…");
+    btn.disabled = true; btn.textContent = "Pulling…";
+    setStatus("Pulling sites from cloud…");
     const arr = await pullByPin(pin);
     editor = arr.map(s=>({...s}));
     sites = arr.map(s=>({...s}));
-    saveLocal(); renderTiles(); renderEditor();
-    setStatus(`Pulled ${arr.length} site(s) ✓`);
-  }catch(e){ setStatus("Pull failed: "+e.message); }
+    saveLocal(); renderTiles(); renderEditor(); markSaved();
+    setStatus(`✓ Pulled ${arr.length} site(s) from cloud · ${nowTime()}`);
+  }catch(e){ setStatus("⚠ Pull failed: "+e.message); }
+  btn.disabled = false; btn.textContent = "↓ Pull";
 };
 $("btnPush").onclick = async () => {
   const pin = currentPin();
-  if(!/^\d{4}$/.test(pin)){ setStatus("Enter or create a PIN first."); return; }
+  if(!/^\d{4}$/.test(pin)){ setStatus("⚠ Enter or create a PIN first."); return; }
+  const btn = $("btnPush");
   try{
     collectEditor();
-    setStatus("Pushing…");
+    btn.disabled = true; btn.textContent = "Pushing…";
+    setStatus("Pushing to cloud…");
     await pushByPin(pin, editor.map(normalizeSite));
     applyEditorLocal();
-    setStatus("Pushed to cloud ✓ — your other devices can Pull with PIN "+pin);
-  }catch(e){ setStatus("Push failed: "+e.message); }
+    setStatus("✓ Pushed to cloud · "+nowTime()+" — your other devices can Pull with PIN "+pin);
+  }catch(e){ setStatus("⚠ Push failed: "+e.message); }
+  btn.disabled = false; btn.textContent = "↑ Push";
 };
 
 /* ───────── Navigation ───────── */
@@ -789,12 +828,13 @@ window.addEventListener("beforeinstallprompt", e => {
     if(pin){ $("pinInput").value = pin; $("pinShow").style.display="block"; $("pinBig").textContent=pin; }
     if(pin && oid){
       pullByPin(pin).then(arr => {
-        sites = arr.map(s=>({...s})); saveLocal(); renderTiles();
-        setStatus("Synced "+arr.length+" site(s) from cloud ✓");
+        sites = arr.map(s=>({...s})); saveLocal(); renderTiles(); markSaved();
+        setStatus("✓ Synced "+arr.length+" site(s) from cloud · "+nowTime());
       }).catch(()=>{});
     }
   }catch(e){}
   renderTiles();
+  markSaved();
 })();
 </script>
 </body>
