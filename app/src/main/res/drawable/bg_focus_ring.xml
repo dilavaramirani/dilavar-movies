@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Large high-contrast D-Pad focus ring drawn over site tiles. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="-6dp"
+    android:insetTop="-6dp"
+    android:insetRight="-6dp"
+    android:insetBottom="-6dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="18dp" />
+        <solid android:color="@android:color/transparent" />
+        <stroke android:width="4dp" android:color="@color/accent" />
+    </shape>
+</inset>
