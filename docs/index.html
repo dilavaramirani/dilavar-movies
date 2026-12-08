@@ -533,17 +533,21 @@ async function resolveDeepUrl(site, query){
 }
 const NO_RESULT_PHRASES = ["0 matches","0 results","no results found","no results for","no match found","no matches found","could not find anything","could not find any","nothing found","no movies found","no titles found","no items found","try shorter keywords","no media found","no videos found"];
 let currentDeepQuery = "";
-async function fetchViaProxy(url){
-  const proxies = [
-    u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
-    u => "https://corsproxy.io/?url=" + encodeURIComponent(u)
+async function fetchForCheck(url){
+  /* Try direct first (many streaming sites send CORS * — their own frontend
+     calls APIs cross-origin), then public CORS proxies as fallback. */
+  const tries = [
+    (u, opts) => fetch(u, opts),
+    (u, opts) => fetch("https://proxy.cors.dev/" + u, opts),
+    (u, opts) => fetch("https://allorigins.dev/raw/" + u, opts),
+    (u, opts) => fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(u), opts)
   ];
   let lastErr = null;
-  for(const make of proxies){
+  for(const attempt of tries){
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 9000);
+    const t = setTimeout(() => ctrl.abort(), 7000);
     try{
-      const r = await fetch(make(url), {signal: ctrl.signal});
+      const r = await attempt(url, {signal: ctrl.signal});
       clearTimeout(t);
       if(!r.ok) throw new Error("HTTP "+r.status);
       const text = await r.text();
@@ -552,16 +556,38 @@ async function fetchViaProxy(url){
   }
   throw lastErr || new Error("fetch failed");
 }
+function classifyGoogleFallback(html, site){
+  try{
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const fullText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
+    if(fullText.includes("did not match any documents") || fullText.includes("no results found")) return "none";
+    const host = hostOf(site.url).toLowerCase();
+    const hit = Array.from(doc.querySelectorAll("a[href]")).some(a => {
+      const href = (a.getAttribute("href") || "").toLowerCase();
+      return href.includes(host) && !href.includes("google.com");
+    });
+    return hit ? "found" : "unknown";
+  }catch(e){ return "unknown"; }
+}
 function classifySearchHtml(html, query){
   try{
     const doc = new DOMParser().parseFromString(html, "text/html");
     const fullText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
-    doc.querySelectorAll("form,input,textarea,select,header,nav,footer,title,script,style").forEach(el => el.remove());
-    const mainText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
     for(const p of NO_RESULT_PHRASES){ if(fullText.includes(p)) return "none"; }
     if(/\b0\s+(matches|results|movies|titles|items|videos)\b/.test(fullText)) return "none";
     const q = query.trim().toLowerCase();
+    /* Result links remaining after stripping chrome (form/header/nav/footer/title) */
+    const scriptText = Array.from(doc.querySelectorAll("script")).map(s => s.textContent || "").join(" ").toLowerCase();
+    doc.querySelectorAll("form,input,textarea,select,header,nav,footer,title,script,style").forEach(el => el.remove());
+    const mainText = (doc.body ? (doc.body.innerText || doc.body.textContent || "") : "").toLowerCase();
     if(q && mainText.includes(q)) return "found";
+    const resultLinks = Array.from(doc.querySelectorAll("a[href]")).filter(a => {
+      const href = (a.getAttribute("href") || "").toLowerCase();
+      const txt = (a.textContent || "").toLowerCase();
+      return /(watch|title|movie|show|video|play)/.test(href) || (q && txt.includes(q));
+    });
+    if(resultLinks.length >= 1 && q && (mainText.includes(q) || scriptText.includes(q))) return "found";
+    if(q && scriptText.includes(q) && /(poster|thumbnail|\/title\/|\/watch\/|\/movie\/)/.test(scriptText)) return "found";
     return "unknown";
   }catch(e){ return "unknown"; }
 }
@@ -614,6 +640,7 @@ function renderDeepResults(items, query, doneCount, total){
       : "Deep search for “" + query + "” — checking… " + doneCount + "/" + total;
   }
   list.style.display = shown > 0 ? "flex" : "none";
+  if(done) setStatus("");
   if(done && shown > 0){
     const first = list.querySelector(".deep-card");
     if(first && (!document.activeElement || document.activeElement === document.body)){
@@ -646,10 +673,13 @@ async function runDeep(raw){
       item.url = url;
       const isGoogleFallback = /^https:\/\/www\.google\.com\/search/.test(url) && !(site.searchTemplate||"").trim();
       if(isGoogleFallback){
-        item.status = "unknown";
+        try{
+          const ghtml = await fetchForCheck(url);
+          item.status = classifyGoogleFallback(ghtml, site);
+        }catch(e){ item.status = "unknown"; }
       } else {
         try{
-          const html = await fetchViaProxy(url);
+          const html = await fetchForCheck(url);
           item.status = classifySearchHtml(html, query);
         }catch(e){ item.status = "unknown"; }
       }
