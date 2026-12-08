@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/manage_sites_title"
+        android:textColor="@color/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <!-- Add site form -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+
+        <EditText
+            android:id="@+id/etSiteName"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:hint="Site Name" />
+
+        <EditText
+            android:id="@+id/etSiteUrl"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="2"
+            android:hint="URL (https:// added automatically)"
+            android:inputType="textUri" />
+
+        <Button
+            android:id="@+id/btnAdd"
+            style="@style/ChipButton"
+            android:text="Add" />
+    </LinearLayout>
+
+    <!-- Import JSON URL -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+
+        <EditText
+            android:id="@+id/etJsonUrl"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:hint="Import JSON URL (e.g. GitHub / Firebase)"
+            android:inputType="textUri" />
+
+        <Button
+            android:id="@+id/btnImport"
+            style="@style/ChipButton"
+            android:text="@string/import_btn" />
+
+        <Button
+            android:id="@+id/btnReset"
+            style="@style/ChipButton"
+            android:text="Reset" />
+    </LinearLayout>
+
+    <!-- Cloud sync (phone <-> TV) -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Cloud Sync (phone ↔ TV)"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+
+        <EditText
+            android:id="@+id/etSyncCode"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:hint="Sync code (create here, enter on other device)" />
+
+        <Button
+            android:id="@+id/btnSyncCreate"
+            style="@style/ChipButton"
+            android:text="Create" />
+
+        <Button
+            android:id="@+id/btnSyncPull"
+            style="@style/ChipButton"
+            android:text="Pull" />
+
+        <Button
+            android:id="@+id/btnSyncPush"
+            style="@style/ChipButton"
+            android:text="Push" />
+    </LinearLayout>
+
+    <!-- App Updates -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="App Updates"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+
+        <EditText
+            android:id="@+id/etUpdateUrl"
+            style="@style/Field"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:hint="Update check URL (leave as is)" />
+
+        <Button
+            android:id="@+id/btnUpdate"
+            style="@style/ChipButton"
+            android:text="Check" />
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerSites"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="10dp" />
+</LinearLayout>
